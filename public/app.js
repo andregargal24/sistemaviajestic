@@ -22,15 +22,29 @@ const Panel = (() => {
   }
   const falla = (e) => toast(e.message || String(e), true);
 
-  // PDF con sesión: se baja con el encabezado Authorization y se abre en pestaña nueva
+  // PDF con sesión: se baja con el encabezado Authorization y se DESCARGA solo (sin abrir pestañas en blanco)
+  async function traerArchivo(ruta) {
+    const r = await fetch(ruta, { headers: { Authorization: 'Bearer ' + S.token } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo abrir el archivo');
+    const nombre = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'documento.pdf';
+    return { nombre, blob: await r.blob() };
+  }
   async function abrirPdf(ruta) {
-    const w = window.open('', '_blank');
     try {
-      const r = await fetch(ruta, { headers: { Authorization: 'Bearer ' + S.token } });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo abrir el archivo');
-      const url = URL.createObjectURL(await r.blob());
-      if (w) w.location = url; else location.href = url;
-    } catch (e) { if (w) w.close(); falla(e); }
+      const { nombre, blob } = await traerArchivo(ruta);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast('Descargando ' + nombre);
+    } catch (e) { falla(e); }
+  }
+  // Para revisar comprobantes del cliente (imagen o PDF) sin salir de la pantalla: se muestran en una ventana
+  async function verArchivo(ruta) {
+    try {
+      const { nombre, blob } = await traerArchivo(ruta), url = URL.createObjectURL(blob);
+      const m = modal(`<h2>${esc(nombre)}</h2>${blob.type.startsWith('image/') ? `<img src="${url}" alt="" style="max-width:100%;max-height:70vh;display:block;margin:0 auto">` : `<iframe src="${url}" style="width:100%;height:70vh;border:0"></iframe>`}
+        <div class="pie"><a class="btn" href="${url}" download="${esc(nombre)}">Descargar</a><button class="btn primary" id="vCerrar">Cerrar</button></div>`, { ancho: true });
+      $('#vCerrar', m).onclick = cerrarModal;
+    } catch (e) { falla(e); }
   }
 
   // ---------- Ventanas y formularios ----------
@@ -148,6 +162,6 @@ const Panel = (() => {
     if (S.token) entrar(); else $('#login').classList.remove('hidden');
   }
 
-  return { S, $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, abrirPdf, modal, cerrarModal, formulario, confirmar, copiar, badge, badgeEstado, badgeUrgencia, ESTADOS,
+  return { S, $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, abrirPdf, verArchivo, modal, cerrarModal, formulario, confirmar, copiar, badge, badgeEstado, badgeUrgencia, ESTADOS,
     vista: (n, f) => { S.vistas[n] = f; }, ruta, iniciar, esAdmin: () => S.user && S.user.rol === 'admin' };
 })();

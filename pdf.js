@@ -13,7 +13,10 @@ const ETIQUETA_METODO = { transferencia: 'Transferencia', efectivo: 'Efectivo', 
 const ETIQUETA_SERVICIO = { hotel: 'Hotel', vuelo: 'Vuelo', traslado: 'Traslado', tour: 'Tour', charter: 'Charter', circuito: 'Circuito', paquete: 'Paquete', seguro: 'Seguro', otro: 'Otro' };
 
 function crearDoc(opts = {}) {
-  return new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, ...opts });
+  const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, ...opts });
+  // En las hojas siguientes (la primera lleva el encabezado completo) va un cintillo verde delgado.
+  doc.on('pageAdded', () => { doc.save(); doc.rect(0, 0, doc.page.width, 12).fill(BOSQUE); doc.rect(0, 12, doc.page.width, 2).fill(SOL); doc.restore(); });
+  return doc;
 }
 function aBuffer(doc) {
   return new Promise((resolve, reject) => {
@@ -26,16 +29,16 @@ function aBuffer(doc) {
 }
 const ancho = (doc) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
-// Encabezado: logo a la izquierda, título a la derecha y una línea naranja debajo.
+// Encabezado: cintillo verde a todo lo ancho con el logo a la izquierda y el título a la derecha, y una línea naranja debajo.
 function encabezado(doc, titulo, subtitulo, cfg) {
   const x = doc.page.margins.left, w = ancho(doc), top = doc.page.margins.top - 20;
-  doc.image(LOGO, x, top, { height: 54 });
-  doc.fillColor(BOSQUE).font('Helvetica-Bold').fontSize(16).text(titulo, x, top + 8, { width: w, align: 'right' });
-  if (subtitulo) doc.fillColor(GRIS).font('Helvetica').fontSize(10).text(subtitulo, x, top + 30, { width: w, align: 'right' });
-  const y = top + 62;
-  doc.moveTo(x, y).lineTo(x + w, y).strokeColor(SOL).lineWidth(2).stroke();
+  const alto = top + 62;
+  doc.save(); doc.rect(0, 0, doc.page.width, alto).fill(BOSQUE); doc.rect(0, alto, doc.page.width, 3).fill(SOL); doc.restore();
+  doc.image(LOGO, x, top + 2, { height: 54 });
+  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(16).text(titulo, x, top + 10, { width: w, align: 'right' });
+  if (subtitulo) doc.fillColor('#cfe0d6').font('Helvetica').fontSize(10).text(subtitulo, x, top + 32, { width: w, align: 'right' });
   doc.fillColor(BOSQUE);
-  doc.x = x; doc.y = y + 14;
+  doc.x = x; doc.y = alto + 17;
   void cfg;
 }
 

@@ -1,6 +1,6 @@
 // Operación diaria: time limits, recordatorios de cobro, comprobantes por validar y lista de pagos.
 (() => {
-  const { $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, formulario, confirmar, abrirPdf, badge, badgeUrgencia, vista, modal, cerrarModal, copiar } = Panel;
+  const { $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, formulario, confirmar, abrirPdf, verArchivo, badge, badgeUrgencia, vista, modal, cerrarModal, copiar } = Panel;
   const METODOS = [['transferencia', 'Transferencia'], ['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['deposito', 'Depósito'], ['cheque', 'Cheque']];
   const TIPO_LIMITE = { anticipo_proveedor: 'Anticipo a proveedor', liquidacion_proveedor: 'Liquidación a proveedor', cobro_cliente: 'Cobro al cliente' };
 
@@ -53,7 +53,7 @@
       <form class="form" id="f"><div class="dos"><label>Monto recibido<input name="monto" type="number" step="0.01" value="${k.monto_declarado || ''}" required></label><label>Fecha del pago<input name="fecha" type="date" value="${hoyISO()}" required></label></div>
       <div class="dos"><label>Método<select name="metodo">${METODOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label><label>Referencia<input name="referencia" value="${esc(k.referencia || '')}"></label></div>
       <p class="error" id="err"></p><div class="pie"><button type="button" class="btn danger" id="rech">Rechazar</button><button type="button" class="btn" id="x">Cancelar</button><button class="btn primary">Validar y registrar pago</button></div></form>`, { ancho: true });
-    $('#ver', m).onclick = () => abrirPdf(`/api/comprobantes/${k.id}/archivo`);
+    $('#ver', m).onclick = () => verArchivo(`/api/comprobantes/${k.id}/archivo`);
     $('#x', m).onclick = cerrarModal;
     $('#f', m).onsubmit = async (e) => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
