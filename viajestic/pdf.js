@@ -1,0 +1,293 @@
+// PDF de Viajestic (pdfkit): recibo, contrato, voucher y cupón de servicio.
+const path = require('path');
+const PDFDocument = require('pdfkit');
+const { db, config } = require('./db');
+const { dinero, fechaLarga, fechaCorta, r2 } = require('./util');
+const { importeEnLetra } = require('./letras');
+
+const LOGO = path.join(__dirname, 'assets', 'logo.png');
+const BOSQUE = '#133429', MAR = '#2a785a', SOL = '#f6a248', GRIS = '#587066', LINEA = '#dde2d3', CREMA = '#f6f6ee', ROJO = '#c0392b';
+
+const ETIQUETA_TIPO = { anticipo: 'Anticipo', abono: 'Abono', liquidacion: 'Liquidación' };
+const ETIQUETA_METODO = { transferencia: 'Transferencia', efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', cheque: 'Cheque' };
+const ETIQUETA_SERVICIO = { hotel: 'Hotel', vuelo: 'Vuelo', traslado: 'Traslado', tour: 'Tour', charter: 'Charter', circuito: 'Circuito', paquete: 'Paquete', seguro: 'Seguro', otro: 'Otro' };
+
+function crearDoc(opts = {}) {
+  return new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, ...opts });
+}
+function aBuffer(doc) {
+  return new Promise((resolve, reject) => {
+    const partes = [];
+    doc.on('data', d => partes.push(d));
+    doc.on('end', () => resolve(Buffer.concat(partes)));
+    doc.on('error', reject);
+    doc.end();
+  });
+}
+const ancho = (doc) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+// Encabezado: logo a la izquierda, título a la derecha y una línea naranja debajo.
+function encabezado(doc, titulo, subtitulo, cfg) {
+  const x = doc.page.margins.left, w = ancho(doc), top = doc.page.margins.top - 20;
+  doc.image(LOGO, x, top, { height: 54 });
+  doc.fillColor(BOSQUE).font('Helvetica-Bold').fontSize(16).text(titulo, x, top + 8, { width: w, align: 'right' });
+  if (subtitulo) doc.fillColor(GRIS).font('Helvetica').fontSize(10).text(subtitulo, x, top + 30, { width: w, align: 'right' });
+  const y = top + 62;
+  doc.moveTo(x, y).lineTo(x + w, y).strokeColor(SOL).lineWidth(2).stroke();
+  doc.fillColor(BOSQUE);
+  doc.x = x; doc.y = y + 14;
+  void cfg;
+}
+
+function fila(doc, etiqueta, valor, { negrita = false, size = 10, color = BOSQUE, ancho1 = 0.34 } = {}) {
+  const x = doc.page.margins.left, w = ancho(doc), y = doc.y;
+  doc.font('Helvetica').fontSize(size).fillColor(GRIS).text(etiqueta, x, y, { width: w * ancho1 });
+  const h1 = doc.y;
+  doc.font(negrita ? 'Helvetica-Bold' : 'Helvetica').fillColor(color).text(String(valor ?? '—'), x + w * ancho1, y, { width: w * (1 - ancho1) });
+  doc.y = Math.max(h1, doc.y) + 3;
+  doc.fillColor(BOSQUE);
+}
+function linea(doc) {
+  const x = doc.page.margins.left;
+  doc.moveTo(x, doc.y).lineTo(x + ancho(doc), doc.y).strokeColor(LINEA).lineWidth(0.7).stroke();
+  doc.y += 8;
+}
+function seccion(doc, titulo) {
+  if (doc.y > doc.page.height - 130) doc.addPage();
+  doc.moveDown(0.4);
+  doc.fillColor(MAR).font('Helvetica-Bold').fontSize(11).text(titulo.toUpperCase(), doc.page.margins.left, doc.y);
+  doc.fillColor(BOSQUE).moveDown(0.3);
+}
+
+// Tabla simple con salto de página. columnas: [{ t, w (fracción), a (align) }]
+function tabla(doc, columnas, filas) {
+  const x0 = doc.page.margins.left, W = ancho(doc);
+  const dibujaEnc = () => {
+    const y = doc.y;
+    doc.rect(x0, y, W, 18).fill(CREMA);
+    let x = x0;
+    doc.fillColor(MAR).font('Helvetica-Bold').fontSize(8.5);
+    for (const c of columnas) { doc.text(c.t, x + 4, y + 5, { width: W * c.w - 8, align: c.a || 'left' }); x += W * c.w; }
+    doc.fillColor(BOSQUE); doc.y = y + 22;
+  };
+  dibujaEnc();
+  for (const f of filas) {
+    doc.font('Helvetica').fontSize(9);
+    const alto = Math.max(...f.map((v, i) => doc.heightOfString(String(v ?? ''), { width: W * columnas[i].w - 8 }))) + 8;
+    if (doc.y + alto > doc.page.height - doc.page.margins.bottom - 10) { doc.addPage(); dibujaEnc(); }
+    const y = doc.y;
+    let x = x0;
+    f.forEach((v, i) => { doc.fillColor(BOSQUE).font('Helvetica').fontSize(9).text(String(v ?? ''), x + 4, y + 3, { width: W * columnas[i].w - 8, align: columnas[i].a || 'left' }); x += W * columnas[i].w; });
+    doc.y = y + alto;
+    doc.moveTo(x0, doc.y - 2).lineTo(x0 + W, doc.y - 2).strokeColor(LINEA).lineWidth(0.5).stroke();
+  }
+  doc.y += 4;
+}
+
+function pies(doc, izquierda) {
+  const r = doc.bufferedPageRange();
+  for (let i = 0; i < r.count; i++) {
+    doc.switchToPage(r.start + i);
+    const y = doc.page.height - 34, mb = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0; // escribir dentro del margen inferior no debe crear páginas nuevas
+    doc.font('Helvetica').fontSize(8).fillColor(GRIS);
+    if (izquierda) doc.text(izquierda, doc.page.margins.left, y, { width: 380, lineBreak: false });
+    doc.text(`Página ${i + 1} de ${r.count}`, doc.page.width - doc.page.margins.right - 120, y, { width: 120, align: 'right', lineBreak: false });
+    doc.page.margins.bottom = mb;
+  }
+}
+
+const contacto = (cfg) => [cfg.negocio_telefono && `Tel. ${cfg.negocio_telefono}`, cfg.negocio_whatsapp && `WhatsApp ${cfg.negocio_whatsapp}`, cfg.negocio_email].filter(Boolean).join('  ·  ');
+
+// ---------------------------------------------------------------- Recibo
+async function reciboPDF(pagoId) {
+  const p = await db.get(`SELECT pg.*, u.nombre recibio FROM pagos pg LEFT JOIN usuarios u ON u.id = pg.registrado_por WHERE pg.id = $1`, [pagoId]);
+  const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [p.expediente_id]);
+  const c = await db.get('SELECT * FROM clientes WHERE id = $1', [e.cliente_id]);
+  const cfg = await config();
+  const neto = r2(e.total - e.descuento);
+  const pagado = r2((await db.get('SELECT COALESCE(SUM(monto),0) t FROM pagos WHERE expediente_id = $1 AND NOT anulado AND id <= $2', [e.id, p.id])).t);
+  const saldo = Math.max(0, r2(neto - pagado));
+
+  const doc = crearDoc({ size: 'A5', margin: 40 });
+  encabezado(doc, 'RECIBO DE PAGO', `No. ${p.recibo}`, cfg);
+  fila(doc, 'Fecha del pago', fechaLarga(p.fecha));
+  fila(doc, 'Cliente', c.nombre, { negrita: true });
+  if (c.telefono) fila(doc, 'Teléfono', c.telefono);
+  fila(doc, 'Expediente', `${e.folio} · ${e.destino}`);
+  fila(doc, 'Viaje', `${fechaCorta(e.fecha_salida)} al ${fechaCorta(e.fecha_regreso)}`);
+  doc.moveDown(0.3); linea(doc);
+
+  const x = doc.page.margins.left, w = ancho(doc), y0 = doc.y;
+  doc.roundedRect(x, y0, w, 58, 8).fill(CREMA);
+  doc.fillColor(GRIS).font('Helvetica').fontSize(8.5).text('IMPORTE RECIBIDO', x + 12, y0 + 9);
+  doc.fillColor(MAR).font('Helvetica-Bold').fontSize(21).text(dinero(p.monto, e.moneda), x + 12, y0 + 21);
+  doc.fillColor(BOSQUE).font('Helvetica-Bold').fontSize(11).text(ETIQUETA_TIPO[p.tipo].toUpperCase(), x, y0 + 12, { width: w - 12, align: 'right' });
+  doc.font('Helvetica').fontSize(8.5).fillColor(GRIS).text(ETIQUETA_METODO[p.metodo] || p.metodo, x, y0 + 30, { width: w - 12, align: 'right' });
+  doc.y = y0 + 68;
+  doc.font('Helvetica').fontSize(8).fillColor(GRIS).text(`(${importeEnLetra(p.monto, e.moneda)})`, x, doc.y, { width: w });
+  doc.moveDown(0.6);
+  if (p.referencia) fila(doc, 'Referencia', p.referencia);
+  linea(doc);
+  fila(doc, 'Total del viaje', dinero(neto, e.moneda));
+  fila(doc, 'Pagado a la fecha', dinero(pagado, e.moneda));
+  fila(doc, 'Saldo pendiente', dinero(saldo, e.moneda), { negrita: true, size: 11, color: saldo > 0.005 ? ROJO : MAR });
+  if (saldo <= 0.005) doc.fillColor(MAR).font('Helvetica-Bold').fontSize(10).text('VIAJE LIQUIDADO', x, doc.y + 2);
+
+  doc.moveDown(2.2);
+  const yf = doc.y;
+  doc.moveTo(x + 10, yf).lineTo(x + 160, yf).strokeColor(GRIS).lineWidth(0.6).stroke();
+  doc.font('Helvetica').fontSize(8.5).fillColor(GRIS).text(`Recibió: ${p.recibio || '—'}`, x + 10, yf + 4, { width: 170 });
+
+  if (p.anulado) { // marca diagonal sobre el recibo
+    doc.save().rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
+    doc.fillColor(ROJO).opacity(0.22).font('Helvetica-Bold').fontSize(64).text('ANULADO', 0, doc.page.height / 2 - 30, { width: doc.page.width, align: 'center' });
+    doc.restore().opacity(1);
+    doc.fillColor(ROJO).font('Helvetica-Bold').fontSize(9).text(`Anulado${p.motivo_anulacion ? ': ' + p.motivo_anulacion : ''}`, x, yf + 30, { width: w });
+  }
+  const mb = doc.page.margins.bottom; doc.page.margins.bottom = 0;
+  doc.fillColor(GRIS).font('Helvetica').fontSize(7.5);
+  doc.text(`${cfg.negocio_razon_social || cfg.negocio_nombre}${cfg.negocio_rfc ? ' · RFC ' + cfg.negocio_rfc : ''}`, x, doc.page.height - 62, { width: w, align: 'center' });
+  doc.text(contacto(cfg), x, doc.page.height - 51, { width: w, align: 'center' });
+  doc.text('Este recibo ampara únicamente el pago indicado. Las condiciones del servicio se rigen por el contrato del expediente.', x, doc.page.height - 40, { width: w, align: 'center' });
+  doc.page.margins.bottom = mb;
+  return aBuffer(doc);
+}
+
+// ------------------------------------------------- Datos comunes de expediente
+async function datosExpediente(id) {
+  const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [id]);
+  const c = await db.get('SELECT * FROM clientes WHERE id = $1', [e.cliente_id]);
+  const servicios = await db.all(`SELECT s.*, p.nombre proveedor FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [id]);
+  const pasajeros = await db.all('SELECT * FROM pasajeros WHERE expediente_id = $1 ORDER BY es_titular DESC, id', [id]);
+  return { e, c, servicios, pasajeros, cfg: await config() };
+}
+
+// ---------------------------------------------------------------- Contrato
+async function contratoPDF(id, version) {
+  const { e, c, servicios, pasajeros, cfg } = await datosExpediente(id);
+  const clausulas = await db.all('SELECT * FROM clausulas WHERE activa ORDER BY orden, id');
+  const calendario = await db.all(`SELECT fecha_limite, monto FROM limites WHERE expediente_id = $1 AND tipo = 'cobro_cliente' AND estado != 'cancelado' ORDER BY fecha_limite`, [id]);
+  const neto = r2(e.total - e.descuento);
+  const doc = crearDoc();
+  const x = doc.page.margins.left, w = ancho(doc);
+  encabezado(doc, 'CONTRATO DE SERVICIOS TURÍSTICOS', `Expediente ${e.folio}`, cfg);
+
+  doc.font('Helvetica').fontSize(10).fillColor(BOSQUE).text(
+    `En ${cfg.negocio_ciudad || 'la ciudad de la agencia'}, a ${fechaLarga(new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ_NEGOCIO || 'America/Mexico_City' }))}, celebran este contrato, por una parte ` +
+    `${cfg.negocio_razon_social || cfg.negocio_nombre}${cfg.negocio_rfc ? ' (RFC ' + cfg.negocio_rfc + ')' : ''}${cfg.negocio_direccion ? ', con domicilio en ' + cfg.negocio_direccion : ''}, ` +
+    `en adelante "LA AGENCIA", y por la otra ${c.nombre}${c.rfc ? ' (RFC ' + c.rfc + ')' : ''}, en adelante "EL CLIENTE".`, x, doc.y, { width: w, align: 'justify' });
+
+  seccion(doc, 'Datos del viaje');
+  fila(doc, 'Destino', e.destino, { negrita: true });
+  fila(doc, 'Salida', fechaLarga(e.fecha_salida));
+  fila(doc, 'Regreso', fechaLarga(e.fecha_regreso));
+  fila(doc, 'Viajeros', `${e.adultos} adulto(s)${e.menores ? ` y ${e.menores} menor(es)` : ''}`);
+
+  seccion(doc, 'Servicios contratados');
+  if (servicios.length) {
+    tabla(doc, [{ t: 'Servicio', w: 0.14 }, { t: 'Descripción', w: 0.42 }, { t: 'Fechas', w: 0.22 }, { t: 'Precio', w: 0.22, a: 'right' }],
+      servicios.map(s => [ETIQUETA_SERVICIO[s.tipo] || s.tipo, s.descripcion, s.fecha_inicio ? `${fechaCorta(s.fecha_inicio)}${s.fecha_fin ? ' – ' + fechaCorta(s.fecha_fin) : ''}` : '—', dinero(s.precio, e.moneda)]));
+  } else doc.fontSize(9).fillColor(GRIS).text('Sin servicios capturados.');
+
+  if (pasajeros.length) {
+    seccion(doc, 'Pasajeros');
+    tabla(doc, [{ t: 'Nombre', w: 0.6 }, { t: 'Nacimiento', w: 0.2 }, { t: 'Titular', w: 0.2 }],
+      pasajeros.map(p => [p.nombre, p.fecha_nacimiento ? fechaCorta(p.fecha_nacimiento) : '—', p.es_titular ? 'Sí' : '']));
+  }
+
+  seccion(doc, 'Precio y forma de pago');
+  fila(doc, 'Subtotal', dinero(e.total, e.moneda));
+  if (e.descuento > 0) fila(doc, 'Descuento', '- ' + dinero(e.descuento, e.moneda));
+  fila(doc, 'Total a pagar', dinero(neto, e.moneda), { negrita: true, size: 11, color: MAR });
+  doc.font('Helvetica').fontSize(8.5).fillColor(GRIS).text(`(${importeEnLetra(neto, e.moneda)})`, x, doc.y, { width: w });
+  doc.moveDown(0.5);
+  if (calendario.length) {
+    tabla(doc, [{ t: 'Fecha límite de pago', w: 0.6 }, { t: 'Monto', w: 0.4, a: 'right' }], calendario.map(l => [fechaLarga(l.fecha_limite), dinero(l.monto, e.moneda)]));
+  } else doc.fontSize(9).fillColor(GRIS).text('El calendario de pagos se acordará por escrito con LA AGENCIA.', x, doc.y, { width: w });
+
+  seccion(doc, 'Cláusulas');
+  clausulas.forEach((cl, i) => {
+    if (doc.y > doc.page.height - 110) doc.addPage();
+    doc.fillColor(BOSQUE).font('Helvetica-Bold').fontSize(9.5).text(`${i + 1}. ${cl.titulo.toUpperCase()}. `, x, doc.y, { continued: true, width: w, align: 'justify' });
+    doc.font('Helvetica').text(cl.texto, { width: w, align: 'justify' });
+    doc.moveDown(0.5);
+  });
+
+  if (doc.y > doc.page.height - 170) doc.addPage();
+  doc.moveDown(2);
+  const yf = doc.y + 30;
+  doc.strokeColor(GRIS).lineWidth(0.6);
+  doc.moveTo(x, yf).lineTo(x + w * 0.42, yf).stroke();
+  doc.moveTo(x + w * 0.58, yf).lineTo(x + w, yf).stroke();
+  doc.font('Helvetica').fontSize(9).fillColor(BOSQUE);
+  doc.text('LA AGENCIA', x, yf + 4, { width: w * 0.42, align: 'center' });
+  doc.fillColor(GRIS).fontSize(8).text(cfg.negocio_razon_social || cfg.negocio_nombre, x, yf + 16, { width: w * 0.42, align: 'center' });
+  doc.fillColor(BOSQUE).fontSize(9).text('EL CLIENTE', x + w * 0.58, yf + 4, { width: w * 0.42, align: 'center' });
+  doc.fillColor(GRIS).fontSize(8).text(c.nombre, x + w * 0.58, yf + 16, { width: w * 0.42, align: 'center' });
+  pies(doc, `${e.folio} · Contrato versión ${version}`);
+  return aBuffer(doc);
+}
+
+// ---------------------------------------------------------------- Voucher
+async function voucherPDF(id, version) {
+  const { e, c, servicios, pasajeros, cfg } = await datosExpediente(id);
+  const doc = crearDoc();
+  const x = doc.page.margins.left, w = ancho(doc);
+  encabezado(doc, 'VOUCHER DE VIAJE', `Expediente ${e.folio}`, cfg);
+  fila(doc, 'Titular de la reserva', c.nombre, { negrita: true });
+  fila(doc, 'Destino', e.destino, { negrita: true });
+  fila(doc, 'Salida', fechaLarga(e.fecha_salida));
+  fila(doc, 'Regreso', fechaLarga(e.fecha_regreso));
+
+  seccion(doc, 'Pasajeros');
+  if (pasajeros.length) tabla(doc, [{ t: 'Nombre', w: 0.7 }, { t: 'Titular', w: 0.3 }], pasajeros.map(p => [p.nombre, p.es_titular ? 'Sí' : '']));
+  else doc.fontSize(9).fillColor(GRIS).text('Pasajeros por confirmar.');
+
+  seccion(doc, 'Servicios confirmados');
+  tabla(doc, [{ t: 'Servicio', w: 0.14 }, { t: 'Detalle', w: 0.34 }, { t: 'Proveedor', w: 0.2 }, { t: 'Fechas', w: 0.16 }, { t: 'Confirmación', w: 0.16 }],
+    servicios.map(s => [ETIQUETA_SERVICIO[s.tipo] || s.tipo, s.descripcion, s.proveedor || '—', s.fecha_inicio ? `${fechaCorta(s.fecha_inicio)}${s.fecha_fin ? ' – ' + fechaCorta(s.fecha_fin) : ''}` : '—', s.confirmacion_proveedor || 'Por confirmar']));
+
+  seccion(doc, 'Importante');
+  ['Presenta este voucher y una identificación oficial vigente al registrarte o abordar.',
+    'Verifica horarios, políticas y condiciones directamente con el proveedor usando la clave de confirmación indicada.',
+    'Este voucher es personal, no es transferible ni canjeable por dinero.',
+    `Ante cualquier cambio o emergencia durante tu viaje, comunícate con ${cfg.negocio_nombre} indicando tu folio de expediente.`]
+    .forEach(t => doc.font('Helvetica').fontSize(9).fillColor(BOSQUE).text('•  ' + t, x + 6, doc.y, { width: w - 6 }).moveDown(0.2));
+  doc.moveDown(0.8);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(MAR).text(`Contacto ${cfg.negocio_nombre}`, x, doc.y);
+  doc.font('Helvetica').fontSize(9.5).fillColor(BOSQUE).text(contacto(cfg) || '—', x, doc.y);
+  pies(doc, `${e.folio} · Voucher versión ${version}`);
+  return aBuffer(doc);
+}
+
+// ------------------------------------------- Cupón de servicio (una hoja por servicio)
+async function cuponPDF(id, version) {
+  const { e, c, servicios, pasajeros, cfg } = await datosExpediente(id);
+  const doc = crearDoc();
+  const x = doc.page.margins.left, w = ancho(doc);
+  const lista = servicios.length ? servicios : [null];
+  lista.forEach((s, i) => {
+    if (i > 0) doc.addPage();
+    encabezado(doc, 'CUPÓN DE SERVICIO', `${e.folio} · ${i + 1} de ${lista.length}`, cfg);
+    if (!s) { doc.fontSize(10).text('El expediente no tiene servicios capturados.'); return; }
+    doc.roundedRect(x, doc.y, w, 54, 8).fill(CREMA);
+    doc.fillColor(MAR).font('Helvetica-Bold').fontSize(9).text((ETIQUETA_SERVICIO[s.tipo] || s.tipo).toUpperCase(), x + 12, doc.y + 10);
+    doc.fillColor(BOSQUE).font('Helvetica-Bold').fontSize(14).text(s.descripcion, x + 12, doc.y + 4, { width: w - 24 });
+    doc.y = doc.y + 22;
+    fila(doc, 'Proveedor', s.proveedor || '—', { negrita: true });
+    fila(doc, 'Clave de confirmación', s.confirmacion_proveedor || 'Por confirmar', { negrita: true, color: s.confirmacion_proveedor ? MAR : ROJO });
+    fila(doc, 'Fecha del servicio', s.fecha_inicio ? `${fechaLarga(s.fecha_inicio)}${s.fecha_fin ? ' al ' + fechaLarga(s.fecha_fin) : ''}` : '—');
+    fila(doc, 'Titular', c.nombre);
+    seccion(doc, 'Pasajeros');
+    (pasajeros.length ? pasajeros.map(p => p.nombre) : ['Por confirmar']).forEach(n => doc.font('Helvetica').fontSize(10).fillColor(BOSQUE).text('•  ' + n, x + 6, doc.y, { width: w - 6 }));
+    doc.moveDown(1);
+    doc.font('Helvetica').fontSize(9).fillColor(GRIS).text('Presenta este cupón con una identificación oficial vigente. Es personal, no transferible y no canjeable por dinero.', x, doc.y, { width: w });
+    doc.moveDown(0.6);
+    doc.text(`Dudas o cambios: ${contacto(cfg) || cfg.negocio_nombre}`, x, doc.y, { width: w });
+  });
+  pies(doc, `${e.folio} · Cupón versión ${version}`);
+  return aBuffer(doc);
+}
+
+module.exports = { reciboPDF, contratoPDF, voucherPDF, cuponPDF };

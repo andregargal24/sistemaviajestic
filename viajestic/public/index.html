@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Viajestic · Administración</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="loginForm" class="login-card">
+    <img src="/logo.png" alt="Viajestic" class="login-logo">
+    <h1>Administración</h1>
+    <label>Usuario<input name="usuario" autocomplete="username" required autofocus></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="loginError" class="error"></p>
+    <button class="btn primary block">Entrar</button>
+  </form>
+</div>
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="Menú">☰</button>
+    <img src="/logo.png" alt="Viajestic" class="topbar-logo">
+    <span id="topUser" class="muted"></span>
+  </header>
+  <nav id="nav" class="nav"></nav>
+  <main id="main" class="main"></main>
+</div>
+<div id="toasts" class="toasts"></div>
+<div id="modalRoot"></div>
+<script src="/app.js"></script>
+<script src="/vistas.js"></script>
+<script src="/expediente.js"></script>
+<script src="/operacion.js"></script>
+<script>Panel.iniciar();</script>
+</body>
+</html>
