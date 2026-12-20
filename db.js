@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS servicios (
   precio NUMERIC(12,2) NOT NULL DEFAULT 0,
   costo NUMERIC(12,2) NOT NULL DEFAULT 0
 );
+ALTER TABLE servicios ADD COLUMN IF NOT EXISTS operador_id INTEGER REFERENCES proveedores(id);
 CREATE INDEX IF NOT EXISTS idx_serv_exp ON servicios(expediente_id);
 
 CREATE TABLE IF NOT EXISTS pasajeros (

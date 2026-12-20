@@ -2,7 +2,7 @@
 const { db, audit } = require('./db');
 const { txt, esFecha } = require('./util');
 
-const TIPOS_PROV = ['hotel', 'vuelo', 'traslado', 'tour', 'charter', 'circuito', 'paquete', 'seguro', 'otro'];
+const TIPOS_PROV = ['operador', 'hotel', 'vuelo', 'traslado', 'tour', 'charter', 'circuito', 'paquete', 'seguro', 'otro'];
 
 function mount(app, { auth, soloAdmin }) {
   // ----- Clientes -----

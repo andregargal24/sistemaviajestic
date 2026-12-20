@@ -48,10 +48,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('POST', '/api/expedientes', { ...base, menores: 1, edades_menores: [4] }, ag);
   ok(r.s === 201 && /^VJ-\d{4}-\d{4}$/.test(r.j.folio), 'expediente con folio ' + r.j.folio);
   const ex = r.j.id;
-  r = await api('POST', `/api/expedientes/${ex}/servicios`, { tipo: 'hotel', proveedor_id: prov, descripcion: 'Hotel 5 noches todo incluido', precio: 20000, costo: 15000, confirmacion_proveedor: 'KR-77821', fecha_inicio: mas(40), fecha_fin: mas(45) }, ag);
+  const oper = (await api('POST', '/api/proveedores', { nombre: 'La Operadora SLP', tipo: 'operador' })).j.id;
+  r = await api('GET', '/api/proveedores');
+  ok((r.j.find(x => x.id === oper) || {}).tipo === 'operador', 'proveedor de tipo operador');
+  r = await api('POST', `/api/expedientes/${ex}/servicios`, { tipo: 'hotel', proveedor_id: prov, operador_id: oper, descripcion: 'Hotel 5 noches todo incluido', precio: 20000, costo: 15000, confirmacion_proveedor: 'KR-77821', fecha_inicio: mas(40), fecha_fin: mas(45) }, ag);
   ok(r.s === 201 && r.j.resumen.total === 20000, 'servicio suma al total');
   const sv1 = r.j.id;
-  r = await api('PUT', `/api/servicios/${sv1}`, { tipo: 'hotel', proveedor_id: prov, descripcion: 'Hotel 5 noches todo incluido', precio: 20000, costo: 15000, confirmacion_proveedor: 'KR-77821', fecha_inicio: mas(40), fecha_fin: mas(45) });
+  const g = await api('GET', `/api/expedientes/${ex}`, null, ag);
+  ok(g.j.servicios[0].operador === 'La Operadora SLP' && g.j.servicios[0].proveedor === 'Hotel Krystal', 'servicio con operador y hotel');
+  r = await api('PUT', `/api/servicios/${sv1}`, { tipo: 'hotel', proveedor_id: prov, operador_id: oper, descripcion: 'Hotel 5 noches todo incluido', precio: 20000, costo: 15000, confirmacion_proveedor: 'KR-77821', fecha_inicio: mas(40), fecha_fin: mas(45) });
   ok(r.s === 200, 'solo el admin captura el costo del servicio');
   await api('POST', `/api/expedientes/${ex}/servicios`, { tipo: 'traslado', descripcion: 'Traslado aeropuerto', precio: 1000, costo: 600 });
   let d = (await api('GET', `/api/expedientes/${ex}`, null, ag)).j;

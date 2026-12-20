@@ -59,13 +59,14 @@
   // ---------------- Proveedores ----------------
   const TIPOS = [['hotel', 'Hotel'], ['vuelo', 'Vuelo'], ['traslado', 'Traslado'], ['tour', 'Tour'], ['charter', 'Charter'], ['circuito', 'Circuito'], ['paquete', 'Paquete'], ['seguro', 'Seguro'], ['otro', 'Otro']];
   window.TIPOS_SERVICIO = TIPOS;
+  const TIPOS_PROVEEDOR = [['operador', 'Operador (mayorista que nos vende)'], ...TIPOS];
   vista('proveedores', async (el) => {
     const filas = await api('GET', '/api/proveedores');
     const form = (p) => formulario({ titulo: p ? 'Editar proveedor' : 'Nuevo proveedor',
-      campos: [{ n: 'nombre', l: 'Nombre', req: 1 }, { n: 'tipo', l: 'Tipo', t: 'select', opts: TIPOS, dos: 1 }, { n: 'telefono', l: 'Teléfono' }, { n: 'email', l: 'Correo', t: 'email' }, { n: 'notas', l: 'Notas', t: 'textarea' }, ...(p ? [{ n: 'activo', l: 'Activo', t: 'checkbox' }] : [])],
+      campos: [{ n: 'nombre', l: 'Nombre', req: 1 }, { n: 'tipo', l: 'Tipo', t: 'select', opts: TIPOS_PROVEEDOR, dos: 1 }, { n: 'telefono', l: 'Teléfono' }, { n: 'email', l: 'Correo', t: 'email' }, { n: 'notas', l: 'Notas', t: 'textarea' }, ...(p ? [{ n: 'activo', l: 'Activo', t: 'checkbox' }] : [])],
       valores: p || {}, onSubmit: async (d) => { if (p) await api('PUT', '/api/proveedores/' + p.id, d); else await api('POST', '/api/proveedores', d); toast('Proveedor guardado'); Panel.ruta(); } });
     el.innerHTML = `<div class="page-h"><h1>Proveedores</h1><span class="sp"></span><button class="btn primary" id="nuevo">+ Nuevo proveedor</button></div>
-      <div class="card">${filas.length ? `<table><tr><th>Nombre</th><th>Tipo</th><th>Contacto</th><th></th></tr>${filas.map((p, i) => `<tr><td><b>${esc(p.nombre)}</b> ${p.activo ? '' : badge('cancelado', 'Inactivo')}</td><td>${esc(p.tipo)}</td><td class="small">${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</td><td class="right"><button class="btn sm" data-i="${i}">Editar</button></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay proveedores.</p>'}</div>`;
+      <div class="card">${filas.length ? `<table><tr><th>Nombre</th><th>Tipo</th><th>Contacto</th><th></th></tr>${filas.map((p, i) => `<tr><td><b>${esc(p.nombre)}</b> ${p.activo ? '' : badge('cancelado', 'Inactivo')}</td><td>${esc((TIPOS_PROVEEDOR.find(t => t[0] === p.tipo) || [0, p.tipo])[1].replace(/ \(.*/, ''))}</td><td class="small">${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</td><td class="right"><button class="btn sm" data-i="${i}">Editar</button></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay proveedores.</p>'}</div>`;
     $('#nuevo', el).onclick = () => form(null);
     el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => form(filas[b.dataset.i]));
   });

@@ -70,7 +70,11 @@
     const e = await api('GET', '/api/expedientes/' + id);
     const admin = esAdmin(), r = e.resumen, cancelado = e.estado === 'cancelado';
     const recargar = () => Panel.ruta();
-    const opProv = async () => [['', '— Sin proveedor —'], ...(await api('GET', '/api/proveedores')).filter(p => p.activo).map(p => [p.id, p.nombre])];
+    const opProv = async () => {
+      const todos = (await api('GET', '/api/proveedores')).filter(p => p.activo);
+      return { operadores: [['', '— Sin operador —'], ...todos.filter(p => p.tipo === 'operador').map(p => [p.id, p.nombre])],
+        proveedores: [['', '— Sin proveedor —'], ...todos.filter(p => p.tipo !== 'operador').map(p => [p.id, p.nombre + (p.tipo === 'hotel' ? ' (hotel)' : '')])] };
+    };
 
     el.innerHTML = `
       <div class="page-h"><a href="#/expedientes">← Expedientes</a><h1>${esc(e.folio)}</h1>${badgeEstado(e.estado)}<span class="sp"></span>
@@ -92,8 +96,8 @@
       <div class="card"><div class="card-h"><h2>Servicios</h2><div>
         ${e.cupon ? `<span class="badge ok">Cupón ${esc(e.cupon.codigo)}</span> <button class="btn sm" id="qcup">Quitar cupón</button>` : (!cancelado ? `<button class="btn sm" id="acup">Aplicar cupón</button>` : '')}
         ${!cancelado ? `<button class="btn primary sm" id="aserv">+ Servicio</button>` : ''}</div></div>
-        ${e.servicios.length ? `<div class="tbl-wrap"><table><tr><th>Tipo</th><th>Descripción</th><th>Proveedor</th><th>Fechas</th><th>Confirmación</th><th class="right">Precio</th>${admin ? '<th class="right">Costo</th>' : ''}<th></th></tr>
-        ${e.servicios.map((s, i) => `<tr><td>${esc(s.tipo)}</td><td>${esc(s.descripcion)}</td><td>${esc(s.proveedor || '—')}</td><td class="small">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : '—'}</td><td>${esc(s.confirmacion_proveedor || '—')}</td><td class="right">${dinero(s.precio, e.moneda)}</td>${admin ? `<td class="right muted">${dinero(s.costo, e.moneda)}</td>` : ''}<td class="acciones">${!cancelado ? `<button class="btn sm" data-es="${i}">Editar</button><button class="btn sm danger" data-ds="${s.id}">✕</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Agrega los servicios del viaje (hotel, vuelo, traslados…). El total se calcula solo.</p>'}</div>
+        ${e.servicios.length ? `<div class="tbl-wrap"><table><tr><th>Tipo</th><th>Descripción</th><th>Operador</th><th>Proveedor / hotel</th><th>Fechas</th><th>Confirmación</th><th class="right">Precio</th>${admin ? '<th class="right">Costo</th>' : ''}<th></th></tr>
+        ${e.servicios.map((s, i) => `<tr><td>${esc(s.tipo)}</td><td>${esc(s.descripcion)}</td><td>${esc(s.operador || '—')}</td><td>${esc(s.proveedor || '—')}</td><td class="small">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : '—'}</td><td>${esc(s.confirmacion_proveedor || '—')}</td><td class="right">${dinero(s.precio, e.moneda)}</td>${admin ? `<td class="right muted">${dinero(s.costo, e.moneda)}</td>` : ''}<td class="acciones">${!cancelado ? `<button class="btn sm" data-es="${i}">Editar</button><button class="btn sm danger" data-ds="${s.id}">✕</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Agrega los servicios del viaje (hotel, vuelo, traslados…). El total se calcula solo.</p>'}</div>
 
       <div class="card"><div class="card-h"><h2>Pasajeros</h2><button class="btn sm" id="apas">+ Pasajero</button></div>
         ${e.pasajeros.length ? `<table><tr><th>Nombre</th><th>Nacimiento</th><th>Documento</th><th></th></tr>${e.pasajeros.map((p, i) => `<tr><td>${esc(p.nombre)} ${p.es_titular ? badge('ok', 'Titular') : ''}</td><td>${fecha(p.fecha_nacimiento)}</td><td>${esc(p.documento || '—')}</td><td class="acciones"><button class="btn sm" data-ep="${i}">Editar</button><button class="btn sm danger" data-dp="${p.id}">✕</button></td></tr>`).join('')}</table>` : '<p class="vacio">Sin pasajeros. El cliente también puede capturarlos desde su enlace.</p>'}</div>
@@ -132,7 +136,7 @@
     // -- servicios
     const formServicio = async (s) => { const provs = await opProv();
       formulario({ titulo: s ? 'Editar servicio' : 'Nuevo servicio', ancho: true, valores: s || { tipo: 'hotel' },
-        campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'proveedor_id', l: 'Proveedor', t: 'select', opts: provs }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
+        campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'operador_id', l: 'Operador (quien nos vende el viaje)', t: 'select', opts: provs.operadores }, { n: 'proveedor_id', l: 'Proveedor / hotel', t: 'select', opts: provs.proveedores }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
           { n: 'fecha_inicio', l: 'Inicio', t: 'date', dos: 1 }, { n: 'fecha_fin', l: 'Fin', t: 'date' }, { n: 'confirmacion_proveedor', l: 'Clave de confirmación del proveedor' },
           { n: 'precio', l: 'Precio al cliente', t: 'number', step: '0.01', req: 1, dos: admin }, ...(admin ? [{ n: 'costo', l: 'Costo (solo administrador)', t: 'number', step: '0.01' }] : [])],
         onSubmit: async (d) => { if (s) await api('PUT', '/api/servicios/' + s.id, d); else await api('POST', `/api/expedientes/${id}/servicios`, d); toast('Servicio guardado'); recargar(); } }); };

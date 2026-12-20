@@ -90,7 +90,8 @@ function mount(app, { auth, soloAdmin }) {
     const admin = esAdmin(req);
     const cliente = await db.get('SELECT id, nombre, email, telefono, rfc FROM clientes WHERE id = $1', [e.cliente_id]);
     const servicios = await db.all(
-      `SELECT s.*, p.nombre proveedor FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
+      `SELECT s.*, p.nombre proveedor, op.nombre operador FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
+       LEFT JOIN proveedores op ON op.id = s.operador_id
        WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [e.id]);
     if (!admin) servicios.forEach(s => { delete s.costo; });
     const pasajeros = await db.all('SELECT * FROM pasajeros WHERE expediente_id = $1 ORDER BY es_titular DESC, id', [e.id]);
@@ -179,7 +180,7 @@ function mount(app, { auth, soloAdmin }) {
     const costo = admin ? Number(b.costo || 0) : (previo ? previo.costo : 0);
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo)] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
@@ -189,8 +190,8 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -208,7 +209,7 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8 WHERE id=$9`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9 WHERE id=$10`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);
