@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Mi viaje · Viajestic</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--bosque:#133429;--mar:#2a785a;--mar2:#42a27e;--sol:#f6a248;--crema:#f8f8e8;--fondo:#f6f6ee;--borde:#dde2d3;--gris:#587066;--rojo:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--bosque);font:16px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{background:#fff;border-bottom:3px solid var(--sol);padding:.6rem 1rem;display:flex;align-items:center;gap:.8rem}
+header img{height:42px}header span{margin-left:auto;color:var(--gris);font-size:.9rem}
+main{max-width:720px;margin:0 auto;padding:1rem 1rem 4rem}
+h1{font-size:1.45rem;margin:.4rem 0 .2rem}h2{font-size:1.05rem;margin:0 0 .6rem}
+.card{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:1rem 1.1rem;margin-bottom:1rem}
+.muted{color:var(--gris)}.small{font-size:.86rem}
+.hero{background:linear-gradient(135deg,var(--bosque),var(--mar));color:#fff;border-radius:16px;padding:1.2rem;margin-bottom:1rem}
+.hero .muted{color:#cfe3d8}
+.saldo{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.8rem 0 .5rem}
+.saldo div{background:#ffffff1a;border-radius:10px;padding:.5rem .7rem}.saldo b{display:block;font-size:1.25rem}
+.barra{height:10px;background:#ffffff33;border-radius:99px;overflow:hidden}.barra i{display:block;height:100%;background:var(--sol)}
+table{width:100%;border-collapse:collapse}td,th{padding:.45rem .3rem;border-bottom:1px solid #edf0e6;text-align:left;vertical-align:top;font-size:.93rem}
+th{font-size:.72rem;text-transform:uppercase;color:var(--mar)}.r{text-align:right}
+.badge{display:inline-block;border-radius:99px;padding:0 .55rem;font-size:.75rem;font-weight:700;background:#eceee2;color:var(--gris)}
+.badge.ok{background:#d7f0e3;color:#17694a}.badge.pend{background:#fdeccd;color:#8a5a00}.badge.mal{background:#f6d9d5;color:#9c2c20}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--borde);background:#fff;color:var(--bosque);padding:.55rem 1rem;border-radius:10px;cursor:pointer;text-decoration:none;display:inline-block}
+button.primary{background:var(--mar);border-color:var(--mar);color:#fff}button.sm{padding:.2rem .6rem;font-size:.85rem}button:disabled{opacity:.5}
+input,select{font:inherit;border:1px solid #cfd6c8;border-radius:8px;padding:.5rem .6rem;width:100%;background:#fff}
+label{display:grid;gap:.2rem;font-weight:600;font-size:.88rem;margin-bottom:.6rem}label.chk{display:flex;gap:.5rem;align-items:flex-start;font-weight:500}label.chk input{width:auto;margin-top:.25rem}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.err{color:var(--rojo);min-height:1.2em}.okm{color:var(--mar);font-weight:600}
+.aviso{background:#fff7ea;border:1px solid var(--sol);border-radius:10px;padding:.6rem .8rem;margin-bottom:.8rem;font-size:.92rem}
+.pas{border:1px solid var(--borde);border-radius:10px;padding:.7rem;margin-bottom:.6rem}
+.centrado{text-align:center;padding:3rem 1rem}
+footer{text-align:center;color:var(--gris);font-size:.82rem;padding:1rem}
+</style>
+</head>
+<body>
+<header><img src="/logo.png" alt="Viajestic"><span id="folio"></span></header>
+<main id="m"><p class="muted centrado">Cargando tu viaje…</p></main>
+<footer id="pie"></footer>
+<script>
+const token = location.pathname.split('/r/')[1] || '';
+const base = '/api/portal/' + encodeURIComponent(token);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dinero = (n, m) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: m || 'MXN' }).format(Number(n) || 0) + (m === 'USD' ? ' USD' : '');
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fecha = (f) => { if (!f) return '—'; const [y, m, d] = String(f).slice(0, 10).split('-').map(Number); return `${d} ${MES[m - 1]} ${y}`; };
+const fechaHora = (f) => new Date(f).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' });
+const TIPO = { anticipo: 'Anticipo', abono: 'Abono', liquidacion: 'Liquidación' };
+let D = null;
+
+async function llamar(metodo, ruta, cuerpo) {
+  const r = await fetch(base + ruta, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  let j = null; try { j = await r.json(); } catch { /* sin cuerpo */ }
+  if (!r.ok) throw new Error((j && j.error) || 'Ocurrió un error. Intenta de nuevo.');
+  return j;
+}
+async function abrir(ruta) { // los PDF también viajan por el enlace; se abren en pestaña nueva
+  const w = window.open('', '_blank');
+  try {
+    const r = await fetch(base + ruta);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo abrir el archivo');
+    const url = URL.createObjectURL(await r.blob()); if (w) w.location = url; else location.href = url;
+  } catch (e) { if (w) w.close(); alert(e.message); }
+}
+
+function pintar() {
+  const e = D.expediente, r = D.resumen, m = e.moneda, n = D.negocio;
+  $('#folio').textContent = e.folio;
+  document.title = `Mi viaje a ${e.destino} · ${n.nombre}`;
+  const cancelado = e.estado === 'cancelado';
+  const contrato = D.documentos.contrato;
+  const pendiente = D.comprobantes.filter(k => k.estado === 'pendiente').length;
+  $('#m').innerHTML = `
+    <div class="hero"><div class="small muted">Hola, ${esc(D.cliente.split(' ')[0])}</div><h1>${esc(e.destino)}</h1>
+      <div>${fecha(e.fecha_salida)} → ${fecha(e.fecha_regreso)} · ${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' : ''}</div>
+      ${cancelado ? '<p><b>Este viaje fue cancelado.</b> Comunícate con tu agente para cualquier duda.</p>' : `
+      <div class="saldo"><div><span class="small muted">Pagado</span><b>${dinero(r.pagado, m)}</b></div><div><span class="small muted">Saldo pendiente</span><b>${dinero(r.saldo, m)}</b></div></div>
+      <div class="barra"><i style="width:${r.pct}%"></i></div><div class="small muted" style="margin-top:.3rem">${r.saldo <= 0.005 ? '¡Tu viaje está liquidado!' : `Total del viaje ${dinero(r.neto, m)}${r.descuento > 0 ? ' (incluye descuento de ' + dinero(r.descuento, m) + ')' : ''}`}</div>`}
+    </div>
+
+    ${!cancelado && r.saldo > 0.005 ? `<div class="card"><h2>Calendario de pagos</h2>${D.calendario.length ? `<table>${D.calendario.map(c => `<tr><td>${fecha(c.fecha_limite)}</td><td class="r">${dinero(c.monto, m)}</td><td class="r"><span class="badge ${c.estado === 'pagado' ? 'ok' : 'pend'}">${c.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td></tr>`).join('')}</table>` : '<p class="muted small" style="margin:0">Tu agente te compartirá las fechas de pago.</p>'}
+      <p class="small muted" style="margin:.6rem 0 0">¿Ya pagaste? Sube tu comprobante abajo para que lo confirmemos.</p></div>` : ''}
+
+    <div class="card"><h2>Tu viaje</h2>${D.servicios.length ? `<table>${D.servicios.map(s => `<tr><td><b>${esc(s.descripcion)}</b><div class="small muted">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : ''}</div></td><td class="r small">${s.confirmacion_proveedor ? 'Confirmación<br><b>' + esc(s.confirmacion_proveedor) + '</b>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted small">Estamos armando tu itinerario.</p>'}
+      ${D.voucher_bloqueado ? '<p class="small muted" style="margin:.6rem 0 0">Tus claves de confirmación, voucher y cupones estarán disponibles cuando tu viaje esté liquidado.</p>' : ''}</div>
+
+    <div class="card"><h2>Documentos</h2><div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      ${contrato ? `<button data-doc="${contrato.id}">Contrato</button>` : ''}${D.documentos.voucher ? `<button data-doc="${D.documentos.voucher.id}">Voucher</button>` : ''}${D.documentos.cupon ? `<button data-doc="${D.documentos.cupon.id}">Cupones de servicio</button>` : ''}
+      ${!contrato && !D.documentos.voucher ? '<span class="muted small">Todavía no hay documentos disponibles.</span>' : ''}</div></div>
+
+    ${contrato && !cancelado ? (D.contrato_aceptado ? `<div class="card"><h2>Contrato</h2><p class="okm" style="margin:0">✔ Aceptado por ${esc(D.contrato_aceptado.nombre)} el ${fechaHora(D.contrato_aceptado.creado_en)}</p></div>` : `
+      <div class="card"><h2>Aceptar contrato</h2><p class="small muted">Revisa el contrato (arriba) y, si estás de acuerdo, acéptalo escribiendo tu nombre.</p>
+        <form id="fAcepta"><label>Tu nombre completo<input name="nombre" required minlength="5" autocomplete="name"></label>
+        <label class="chk"><input type="checkbox" name="acepto" required> He leído el contrato y acepto sus términos y condiciones.</label>
+        <p class="err" id="eAcepta"></p><button class="primary">Aceptar contrato</button></form></div>`) : ''}
+
+    <div class="card"><h2>Pasajeros</h2>
+      <p class="small muted">${D.puede_editar_pasajeros ? 'Escribe los nombres tal como aparecen en el pasaporte o identificación con la que viajarán.' : ''}</p>
+      <form id="fPas">${D.pasajeros.map(p => pasajeroHtml(p)).join('')}${D.puede_editar_pasajeros && D.pasajeros.length < D.max_pasajeros ? '<div id="nuevos"></div><button type="button" id="mas" class="sm">+ Agregar pasajero</button>' : ''}
+      ${D.puede_editar_pasajeros ? '<p class="err" id="ePas"></p><button class="primary" style="margin-top:.6rem">Guardar pasajeros</button>' : ''}</form></div>
+
+    ${!cancelado ? `<div class="card"><h2>Subir comprobante de pago</h2>
+      ${pendiente ? `<div class="aviso">Tienes ${pendiente} comprobante(s) en revisión. Te confirmaremos en cuanto lo validemos.</div>` : ''}
+      <form id="fComp"><div class="dos"><label>Monto pagado<input name="monto" type="number" step="0.01" min="0" inputmode="decimal"></label><label>Referencia (opcional)<input name="referencia" maxlength="80"></label></div>
+      <label>Foto o PDF del comprobante<input name="archivo" type="file" accept="image/*,application/pdf" required></label>
+      <p class="err" id="eComp"></p><button class="primary">Enviar comprobante</button></form>
+      ${D.comprobantes.length ? `<table style="margin-top:.8rem">${D.comprobantes.map(k => `<tr><td class="small">${fechaHora(k.creado_en)}</td><td>${k.monto_declarado ? dinero(k.monto_declarado, m) : ''}</td><td class="r"><span class="badge ${k.estado === 'validado' ? 'ok' : k.estado === 'pendiente' ? 'pend' : 'mal'}">${k.estado === 'validado' ? 'Validado' : k.estado === 'pendiente' ? 'En revisión' : 'Rechazado'}</span>${k.nota ? '<div class="small muted">' + esc(k.nota) + '</div>' : ''}</td></tr>`).join('')}</table>` : ''}</div>` : ''}
+
+    <div class="card"><h2>Tus pagos</h2>${D.pagos.length ? `<table><tr><th>Fecha</th><th>Concepto</th><th class="r">Monto</th><th></th></tr>${D.pagos.map(p => `<tr><td>${fecha(p.fecha)}</td><td>${TIPO[p.tipo]}<div class="small muted">${esc(p.recibo)}</div></td><td class="r">${dinero(p.monto, m)}</td><td class="r"><button class="sm" data-rec="${p.id}">Recibo</button></td></tr>`).join('')}</table>` : '<p class="muted small" style="margin:0">Aún no hay pagos registrados.</p>'}</div>
+
+    <div class="card"><h2>¿Dudas?</h2><p style="margin:0">${esc(n.nombre)}${n.whatsapp ? '<br>WhatsApp: <b>' + esc(n.whatsapp) + '</b>' : ''}${n.telefono ? '<br>Tel. ' + esc(n.telefono) : ''}${n.email ? '<br>' + esc(n.email) : ''}</p></div>`;
+  $('#pie').textContent = `Este enlace es personal y vence el ${fecha(D.expira_en)}. No lo compartas.`;
+
+  document.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => abrir('/documento/' + b.dataset.doc));
+  document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => abrir('/recibo/' + b.dataset.rec));
+  const fa = $('#fAcepta');
+  if (fa) fa.onsubmit = async (ev) => { ev.preventDefault(); $('#eAcepta').textContent = ''; try { D = await llamar('POST', '/aceptar', { nombre: fa.nombre.value, acepto: fa.acepto.checked }); pintar(); } catch (er) { $('#eAcepta').textContent = er.message; } };
+  const fp = $('#fPas');
+  if (fp && D.puede_editar_pasajeros) {
+    const mas = $('#mas');
+    if (mas) mas.onclick = () => { $('#nuevos').insertAdjacentHTML('beforeend', pasajeroHtml({ id: '', nombre: '', fecha_nacimiento: '', documento: '', tiene_documento: false })); if (fp.querySelectorAll('.pas').length >= D.max_pasajeros) mas.remove(); };
+    fp.onsubmit = async (ev) => {
+      ev.preventDefault(); $('#ePas').textContent = '';
+      const lista = [...fp.querySelectorAll('.pas')].map(x => ({ id: x.dataset.id || undefined, nombre: x.querySelector('[name=nombre]').value, fecha_nacimiento: x.querySelector('[name=nac]').value || null, documento: x.querySelector('[name=doc]').value })).filter(p => p.nombre.trim() || p.id);
+      try { D = await llamar('POST', '/pasajeros', { pasajeros: lista }); pintar(); alert('Datos guardados. ¡Gracias!'); } catch (er) { $('#ePas').textContent = er.message; }
+    };
+  }
+  const fc = $('#fComp');
+  if (fc) fc.onsubmit = async (ev) => {
+    ev.preventDefault(); $('#eComp').textContent = '';
+    const f = fc.archivo.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { $('#eComp').textContent = 'El archivo pesa más de 5 MB. Toma una captura más ligera.'; return; }
+    const btn = fc.querySelector('button'); btn.disabled = true;
+    try {
+      const datos = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1]); rd.onerror = no; rd.readAsDataURL(f); });
+      await llamar('POST', '/comprobante', { datos, monto: fc.monto.value, referencia: fc.referencia.value });
+      D = await llamar('GET', ''); pintar(); alert('¡Listo! Recibimos tu comprobante y lo estamos revisando.');
+    } catch (er) { $('#eComp').textContent = er.message; btn.disabled = false; }
+  };
+}
+function pasajeroHtml(p) {
+  const ed = D.puede_editar_pasajeros;
+  return `<div class="pas" data-id="${esc(p.id)}"><label>Nombre completo${p.es_titular ? ' (titular)' : ''}<input name="nombre" value="${esc(p.nombre)}" ${ed ? '' : 'disabled'} maxlength="120"></label>
+    <div class="dos"><label>Fecha de nacimiento<input name="nac" type="date" value="${esc(p.fecha_nacimiento || '')}" ${ed ? '' : 'disabled'}></label>
+    <label>Pasaporte / identificación<input name="doc" placeholder="${p.tiene_documento ? esc(p.documento) + ' (déjalo así para conservarlo)' : ''}" ${ed ? '' : 'disabled'} maxlength="40"></label></div></div>`;
+}
+
+(async () => {
+  try { D = await llamar('GET', ''); pintar(); }
+  catch (e) { $('#m').innerHTML = `<div class="card centrado"><h1>Enlace no disponible</h1><p class="muted">${esc(e.message)}</p></div>`; }
+})();
+</script>
+</body>
+</html>
