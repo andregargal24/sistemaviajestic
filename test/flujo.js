@@ -104,6 +104,21 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('POST', `/api/expedientes/${ex}/cupon`, { codigo: 'NOEXISTE' }, ag);
   ok(r.s === 400, 'cupón inexistente rechazado');
 
+  console.log('Pago a proveedor = precio - comisión');
+  d = (await api('GET', `/api/expedientes/${ex}`)).j;
+  const svH = d.servicios.find(x => x.tipo === 'hotel');  // precio 20000 al 25 % → costo 15000
+  r = await api('POST', `/api/expedientes/${ex}/limites`, { tipo: 'anticipo_proveedor', fecha_limite: mas(10), monto: 5000, servicio_id: svH.id });
+  ok(r.s === 201, 'anticipo a proveedor capturado a mano');
+  r = await api('POST', `/api/expedientes/${ex}/limites`, { tipo: 'liquidacion_proveedor', fecha_limite: mas(30), servicio_id: svH.id }, ag);
+  ok(r.s === 201, 'liquidación sin monto: lo calcula el sistema (también para el agente)');
+  d = (await api('GET', `/api/expedientes/${ex}`)).j;
+  const liq = d.limites.find(x => x.id === r.j.id);
+  ok(liq.monto === 10000, 'liquidación = costo 15000 − anticipo 5000 = 10000');
+  r = await api('POST', `/api/expedientes/${ex}/limites`, { tipo: 'liquidacion_proveedor', fecha_limite: mas(30) }, ag);
+  ok(r.s === 400, 'sin servicio ni monto se rechaza');
+  await api('DELETE', `/api/limites/${liq.id}`);
+  for (const x of d.limites.filter(x => x.tipo === 'anticipo_proveedor')) await api('DELETE', `/api/limites/${x.id}`);
+
   console.log('Calendario de cobros y pagos');
   r = await api('POST', `/api/expedientes/${ex}/calendario-cobros`, { parcialidades: 3, primera: mas(2), intervalo_dias: 10 });
   ok(r.s === 201, 'calendario de 3 cobros');

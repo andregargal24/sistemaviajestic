@@ -185,10 +185,19 @@
       onSubmit: async (d) => { await api('POST', `/api/pagos/${pid}/anular`, d); toast('Pago anulado'); recargar(); } }));
 
     // -- time limits
-    const formLimite = (l) => formulario({ titulo: l ? 'Editar time limit' : 'Nuevo time limit', valores: l || { tipo: 'liquidacion_proveedor' },
-      campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: TIPO_LIMITE }, { n: 'fecha_limite', l: 'Fecha límite', t: 'date', req: 1, dos: 1 }, { n: 'monto', l: 'Monto', t: 'number', step: '0.01', req: 1 },
-        { n: 'servicio_id', l: 'Servicio relacionado', t: 'select', opts: [['', '—'], ...e.servicios.map(s => [s.id, s.descripcion])] }],
+    const PROV = ['anticipo_proveedor', 'liquidacion_proveedor'];
+    // Lo que falta liquidar al proveedor de un servicio: costo (precio - comisión) menos lo ya programado en otros time limits.
+    const pendienteProv = (sid, excluirId) => { const sv = e.servicios.find(x => String(x.id) === String(sid)); if (!sv || sv.costo === undefined) return null;
+      const otros = e.limites.filter(x => PROV.includes(x.tipo) && String(x.servicio_id) === String(sid) && x.estado !== 'cancelado' && x.id !== excluirId).reduce((t, x) => t + x.monto, 0);
+      return Math.max(0, Math.round((sv.costo - otros) * 100) / 100); };
+    const formLimite = (l) => { const m = formulario({ titulo: l ? 'Editar time limit' : 'Nuevo time limit', valores: l || { tipo: 'liquidacion_proveedor' },
+      campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: TIPO_LIMITE }, { n: 'servicio_id', l: 'Servicio relacionado', t: 'select', opts: [['', '—'], ...e.servicios.map(s => [s.id, s.descripcion])] },
+        { n: 'fecha_limite', l: 'Fecha límite', t: 'date', req: 1, dos: 1 }, { n: 'monto', l: admin ? 'Monto (a proveedor: precio − comisión)' : 'Monto (a proveedor: vacío = costo del servicio)', t: 'number', step: '0.01', req: admin }],
       onSubmit: async (d) => { if (l) await api('PUT', '/api/limites/' + l.id, d); else await api('POST', `/api/expedientes/${id}/limites`, d); recargar(); } });
+      const F = m.querySelector('form').elements; let auto = !l;
+      F.monto.addEventListener('input', () => { auto = false; });
+      const sugerir = () => { if (!admin || !auto || !PROV.includes(F.tipo.value) || !F.servicio_id.value) return; const v = pendienteProv(F.servicio_id.value, l && l.id); if (v !== null) F.monto.value = v.toFixed(2); };
+      F.tipo.addEventListener('change', sugerir); F.servicio_id.addEventListener('change', sugerir); sugerir(); };
     on('#alim', () => formLimite(null));
     todos('data-el', (i) => formLimite(e.limites[i]));
     on('#acal', () => formulario({ titulo: 'Calendario de cobros', ok: 'Generar', valores: { parcialidades: 3, intervalo_dias: 15, primera: hoyISO() },

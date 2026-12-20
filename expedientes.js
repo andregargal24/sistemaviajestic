@@ -304,17 +304,30 @@ function mount(app, { auth, soloAdmin }) {
     res.json(filas.map(l => ({ ...l, urgencia: urgencia(l.fecha_limite, l.estado) })));
   });
 
-  const leerLimite = (b) => {
+  // Lo que falta pagar al proveedor de un servicio: su costo (precio - comisión) menos los anticipos o liquidaciones ya programados.
+  const montoProveedor = async (servicioId, expedienteId, excluirId) => {
+    const s = await db.get('SELECT costo FROM servicios WHERE id = $1 AND expediente_id = $2', [servicioId, expedienteId]);
+    if (!s) return null;
+    const otros = await db.get(
+      `SELECT COALESCE(SUM(monto),0) t FROM limites WHERE servicio_id = $1 AND tipo IN ('anticipo_proveedor','liquidacion_proveedor') AND estado != 'cancelado' AND id != $2`, [servicioId, excluirId || 0]);
+    return Math.max(0, r2(s.costo - otros.t));
+  };
+  const leerLimite = async (b, expedienteId, excluirId) => {
     if (!TIPOS_LIMITE.includes(b.tipo)) return { error: 'Tipo de time limit no válido' };
     if (!esFecha(b.fecha_limite)) return { error: 'Captura una fecha límite válida' };
-    const monto = Number(b.monto);
+    let monto = Number(b.monto);
+    if (b.tipo !== 'cobro_cliente' && (b.monto === undefined || b.monto === null || b.monto === '')) {
+      if (!b.servicio_id) return { error: 'Elige el servicio para calcular el monto, o captura el monto' };
+      monto = await montoProveedor(Number(b.servicio_id), expedienteId, excluirId);
+      if (monto === null) return { error: 'El servicio no pertenece a este expediente' };
+    }
     if (!(monto >= 0)) return { error: 'Monto no válido' };
     return { v: [b.tipo, b.fecha_limite, r2(monto), b.servicio_id ? Number(b.servicio_id) : null] };
   };
 
   app.post('/api/expedientes/:id/limites', auth, async (req, res) => {
     const e = await cargar(req, res); if (!e) return;
-    const { error, v } = leerLimite(req.body || {});
+    const { error, v } = await leerLimite(req.body || {}, e.id);
     if (error) return res.status(400).json({ error });
     const r = await db.run('INSERT INTO limites (expediente_id, tipo, fecha_limite, monto, servicio_id) VALUES ($1,$2,$3,$4,$5)', [e.id, ...v]);
     if (v[0] === 'cobro_cliente') await conciliarCobros(e.id);
@@ -347,7 +360,7 @@ function mount(app, { auth, soloAdmin }) {
   app.put('/api/limites/:lid', auth, async (req, res) => {
     const l = await db.get('SELECT * FROM limites WHERE id = $1', [req.params.lid]);
     if (!l) return res.status(404).json({ error: 'Time limit no encontrado' });
-    const { error, v } = leerLimite({ ...l, ...(req.body || {}), monto: req.body && req.body.monto !== undefined ? req.body.monto : l.monto, fecha_limite: (req.body && req.body.fecha_limite) || l.fecha_limite });
+    const { error, v } = await leerLimite({ ...l, ...(req.body || {}), monto: req.body && req.body.monto !== undefined ? req.body.monto : l.monto, fecha_limite: (req.body && req.body.fecha_limite) || l.fecha_limite }, l.expediente_id, l.id);
     if (error) return res.status(400).json({ error });
     await db.run('UPDATE limites SET tipo=$1, fecha_limite=$2, monto=$3, servicio_id=$4 WHERE id=$5', [...v, l.id]);
     if (l.tipo === 'cobro_cliente' || v[0] === 'cobro_cliente') await conciliarCobros(l.expediente_id);
