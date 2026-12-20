@@ -7,6 +7,7 @@ const { db, audit, init, hoy, config } = require('./db');
 const { txt } = require('./util');
 
 const app = express();
+app.use(require('compression')()); // comprime HTML, JS, CSS y JSON: la página carga bastante más rápido
 app.use(express.json({ limit: '8mb' })); // los comprobantes llegan como base64
 app.set('trust proxy', 1); // Railway pone un proxy delante: así req.ip es la IP real del visitante
 
@@ -183,7 +184,7 @@ app.get('/r/:token', (req, res) => { // portal del cliente: nunca indexar ni cac
   res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
   res.sendFile(path.join(__dirname, 'public', 'portal.html'));
 });
-app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res, ruta) => res.set('Cache-Control', ruta.endsWith('logo.png') ? 'public, max-age=86400' : 'no-cache') }));
 app.get('/salud', async (req, res) => { try { await db.get('SELECT 1'); res.send('ok'); } catch { res.status(500).send('sin base de datos'); } });
 app.use('/api', (req, res) => res.status(404).json({ error: 'No encontrado' }));
 app.use((err, req, res, next) => { // errores no controlados (Express 5 envía aquí las promesas rechazadas)
