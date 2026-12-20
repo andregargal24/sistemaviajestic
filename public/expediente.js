@@ -135,11 +135,19 @@
 
     // -- servicios
     const formServicio = async (s) => { const provs = await opProv();
-      formulario({ titulo: s ? 'Editar servicio' : 'Nuevo servicio', ancho: true, valores: s || { tipo: 'hotel' },
+      const pctDef = admin ? (Number((await api('GET', '/api/configuracion')).comision_default) || 16) : 16;
+      const pctIni = s ? (s.comision_pct != null ? s.comision_pct : (s.precio > 0 && s.costo != null ? Math.round((1 - s.costo / s.precio) * 10000) / 100 : pctDef)) : pctDef;
+      const m = formulario({ titulo: s ? 'Editar servicio' : 'Nuevo servicio', ancho: true, valores: s ? { ...s, comision_pct: pctIni } : { tipo: 'hotel', comision_pct: pctDef },
         campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'operador_id', l: 'Operador (quien nos vende el viaje)', t: 'select', opts: provs.operadores }, { n: 'proveedor_id', l: 'Proveedor / hotel', t: 'select', opts: provs.proveedores }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
           { n: 'fecha_inicio', l: 'Inicio', t: 'date', dos: 1 }, { n: 'fecha_fin', l: 'Fin', t: 'date' }, { n: 'confirmacion_proveedor', l: 'Clave de confirmación del proveedor' },
-          { n: 'precio', l: 'Precio al cliente', t: 'number', step: '0.01', req: 1, dos: admin }, ...(admin ? [{ n: 'costo', l: 'Costo (solo administrador)', t: 'number', step: '0.01' }] : [])],
-        onSubmit: async (d) => { if (s) await api('PUT', '/api/servicios/' + s.id, d); else await api('POST', `/api/expedientes/${id}/servicios`, d); toast('Servicio guardado'); recargar(); } }); };
+          { n: 'precio', l: 'Precio al cliente (se captura a mano)', t: 'number', step: '0.01', req: 1, dos: admin }, ...(admin ? [{ n: 'comision_pct', l: 'Comisión %', t: 'number', step: '0.01' }, { n: 'costo', l: 'Costo (se calcula con la comisión)', t: 'number', step: '0.01' }] : [])],
+        onSubmit: async (d) => { if (s) await api('PUT', '/api/servicios/' + s.id, d); else await api('POST', `/api/expedientes/${id}/servicios`, d); toast('Servicio guardado'); recargar(); } });
+      if (admin) { // el costo se calcula solo a partir del precio y la comisión
+        const f = m.querySelector('form'), pr = f.elements.precio, cm = f.elements.comision_pct, co = f.elements.costo;
+        co.readOnly = true; co.style.background = '#f3f5ee';
+        const calc = () => { const p = parseFloat(pr.value), c = parseFloat(cm.value); co.value = (p >= 0 && c >= 0 && c < 100) ? (Math.round(p * (1 - c / 100) * 100) / 100).toFixed(2) : ''; };
+        pr.addEventListener('input', calc); cm.addEventListener('input', calc); calc();
+      } };
     on('#aserv', act(() => formServicio(null)));
     todos('data-es', act((i) => formServicio(e.servicios[i])));
     todos('data-ds', act(async (sid) => { if (await confirmar('¿Eliminar este servicio?', 'Eliminar')) { await api('DELETE', '/api/servicios/' + sid); recargar(); } }));

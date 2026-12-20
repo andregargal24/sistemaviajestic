@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS servicios (
   costo NUMERIC(12,2) NOT NULL DEFAULT 0
 );
 ALTER TABLE servicios ADD COLUMN IF NOT EXISTS operador_id INTEGER REFERENCES proveedores(id);
+ALTER TABLE servicios ADD COLUMN IF NOT EXISTS comision_pct NUMERIC(5,2);
 CREATE INDEX IF NOT EXISTS idx_serv_exp ON servicios(expediente_id);
 
 CREATE TABLE IF NOT EXISTS pasajeros (
@@ -283,6 +284,7 @@ const CONFIG_INICIAL = [
   ['negocio_ciudad', 'San Luis Potosí, S.L.P.'], ['folio_prefijo', 'VJ'],
   ['dias_aviso_cobro', '3'],        // cuántos días antes del límite aparece un cobro en Recordatorios
   ['dias_vigencia_enlace', '30'],   // el enlace del cliente vence N días después del regreso del viaje
+  ['comision_default', '16'],       // % de comisión que se aplica por omisión para calcular el costo de cada servicio
   ['voucher_requiere_liquidacion', '1'], // el cliente solo ve voucher y cupón desde su enlace si ya liquidó
 ];
 

@@ -121,13 +121,14 @@ app.get('/api/auditoria', auth, soloAdmin, async (req, res) => {
 
 // ---------- Configuración y cláusulas (solo administrador) ----------
 const CLAVES_CONFIG = ['negocio_nombre', 'negocio_razon_social', 'negocio_rfc', 'negocio_direccion', 'negocio_telefono', 'negocio_whatsapp',
-  'negocio_email', 'negocio_ciudad', 'folio_prefijo', 'dias_aviso_cobro', 'dias_vigencia_enlace', 'voucher_requiere_liquidacion'];
+  'negocio_email', 'negocio_ciudad', 'folio_prefijo', 'dias_aviso_cobro', 'dias_vigencia_enlace', 'voucher_requiere_liquidacion', 'comision_default'];
 app.get('/api/configuracion', auth, async (req, res) => {
   const c = await config();
-  res.json(Object.fromEntries(CLAVES_CONFIG.map(k => [k, c[k] ?? ''])));
+  res.json(Object.fromEntries(CLAVES_CONFIG.filter(k => k !== 'comision_default' || req.user.rol === 'admin').map(k => [k, c[k] ?? ''])));
 });
 app.put('/api/configuracion', auth, soloAdmin, async (req, res) => {
   const b = req.body || {};
+  if (b.comision_default !== undefined && !(Number(b.comision_default) >= 0 && Number(b.comision_default) < 100)) return res.status(400).json({ error: 'La comisión debe estar entre 0 y 99.99 %' });
   for (const k of CLAVES_CONFIG) {
     if (b[k] === undefined) continue;
     await db.run('INSERT INTO configuracion (clave, valor) VALUES ($1,$2) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor', [k, String(b[k]).trim()]);

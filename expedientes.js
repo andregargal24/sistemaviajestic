@@ -171,27 +171,38 @@ function mount(app, { auth, soloAdmin }) {
   });
 
   // ----- Servicios -----
-  const leerServicio = (b, admin, previo) => {
+  const pctDefecto = async () => { const n = Number((await config()).comision_default); return n >= 0 && n < 100 ? n : 16; };
+  const leerServicio = (b, admin, previo, pctDefault = 16) => {
     const precio = Number(b.precio);
     if (!(precio >= 0)) return { error: 'Captura un precio válido' };
     if (!txt(b.descripcion)) return { error: 'Describe el servicio' };
     if (b.fecha_inicio && !esFecha(b.fecha_inicio)) return { error: 'Fecha de inicio no válida' };
     if (b.fecha_fin && !esFecha(b.fecha_fin)) return { error: 'Fecha de fin no válida' };
-    const costo = admin ? Number(b.costo || 0) : (previo ? previo.costo : 0);
+    // El precio se captura a mano; el costo sale de la comisión (la ganancia es esa comisión).
+    // Solo el administrador fija el porcentaje; el agente usa el del servicio o el predeterminado.
+    let pct = previo && previo.comision_pct != null ? Number(previo.comision_pct) : pctDefault;
+    let costo;
+    if (admin && b.comision_pct !== undefined && b.comision_pct !== '' && b.comision_pct !== null) pct = Number(b.comision_pct);
+    else if (admin && b.costo !== undefined && b.costo !== '' && b.comision_pct === undefined) pct = null; // costo capturado a mano (uso por API)
+    if (pct === null) costo = Number(b.costo);
+    else {
+      if (!(pct >= 0 && pct < 100)) return { error: 'La comisión debe estar entre 0 y 99.99 %' };
+      costo = precio * (1 - pct / 100);
+    }
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct)] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
     const e = await cargar(req, res); if (!e) return;
     if (e.estado === 'cancelado') return res.status(400).json({ error: 'El expediente está cancelado' });
-    const { error, v } = leerServicio(req.body || {}, esAdmin(req));
+    const { error, v } = leerServicio(req.body || {}, esAdmin(req), undefined, await pctDefecto());
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -205,11 +216,11 @@ function mount(app, { auth, soloAdmin }) {
     if (!s) return res.status(404).json({ error: 'Servicio no encontrado' });
     const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [s.expediente_id]);
     if (e.estado === 'cancelado') return res.status(400).json({ error: 'El expediente está cancelado' });
-    const { error, v } = leerServicio(req.body || {}, esAdmin(req), s);
+    const { error, v } = leerServicio(req.body || {}, esAdmin(req), s, await pctDefecto());
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9 WHERE id=$10`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10 WHERE id=$11`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);

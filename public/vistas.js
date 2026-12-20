@@ -134,6 +134,7 @@
         ${campo('negocio_email', 'Correo', 'email')}
         <h2 style="margin-top:.6rem">Parámetros</h2>
         <div class="dos">${campo('folio_prefijo', 'Prefijo de folio')}${campo('dias_aviso_cobro', 'Avisar cobros con N días de anticipación', 'number')}</div>
+        ${campo('comision_default', 'Comisión por omisión (%) para calcular el costo de los servicios', 'number')}
         <div class="dos">${campo('dias_vigencia_enlace', 'El enlace del cliente vence N días después del regreso', 'number')}
           <label>Voucher y cupón en el enlace del cliente<select name="voucher_requiere_liquidacion"><option value="1" ${c.voucher_requiere_liquidacion === '1' ? 'selected' : ''}>Solo cuando el viaje esté liquidado</option><option value="0" ${c.voucher_requiere_liquidacion !== '1' ? 'selected' : ''}>Siempre disponibles</option></select></label></div>
         <div class="pie"><button class="btn primary">Guardar</button></div></form>
