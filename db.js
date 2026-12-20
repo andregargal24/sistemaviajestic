@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS expedientes (
   fecha_regreso DATE NOT NULL,
   adultos INTEGER NOT NULL DEFAULT 1,
   menores INTEGER NOT NULL DEFAULT 0,
+  edades_menores INTEGER[] NOT NULL DEFAULT '{}',
   moneda TEXT NOT NULL DEFAULT 'MXN' CHECK (moneda IN ('MXN','USD')),
   total NUMERIC(12,2) NOT NULL DEFAULT 0,
   descuento NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -110,6 +111,7 @@ CREATE TABLE IF NOT EXISTS expedientes (
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
   actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS edades_menores INTEGER[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS idx_exp_cliente ON expedientes(cliente_id);
 CREATE INDEX IF NOT EXISTS idx_exp_salida ON expedientes(fecha_salida);
 CREATE INDEX IF NOT EXISTS idx_exp_estado ON expedientes(estado);

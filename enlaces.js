@@ -177,7 +177,7 @@ function mount(app, { auth }) {
     return {
       negocio: { nombre: cfg.negocio_nombre, telefono: cfg.negocio_telefono, whatsapp: cfg.negocio_whatsapp, email: cfg.negocio_email },
       cliente: c.nombre,
-      expediente: { folio: e.folio, destino: e.destino, fecha_salida: e.fecha_salida, fecha_regreso: e.fecha_regreso, adultos: e.adultos, menores: e.menores, moneda: e.moneda, estado: e.estado },
+      expediente: { folio: e.folio, destino: e.destino, fecha_salida: e.fecha_salida, fecha_regreso: e.fecha_regreso, adultos: e.adultos, menores: e.menores, edades_menores: e.edades_menores || [], moneda: e.moneda, estado: e.estado },
       resumen: { total: r.total, descuento: r.descuento, neto: r.neto, pagado: r.pagado, saldo: Math.max(0, r.saldo), pct: r.pct },
       servicios, pasajeros, pagos, calendario,
       documentos: { contrato, voucher, cupon },

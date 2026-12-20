@@ -78,7 +78,7 @@ function pintar() {
   const pendiente = D.comprobantes.filter(k => k.estado === 'pendiente').length;
   $('#m').innerHTML = `
     <div class="hero"><div class="small muted">Hola, ${esc(D.cliente.split(' ')[0])}</div><h1>${esc(e.destino)}</h1>
-      <div>${fecha(e.fecha_salida)} → ${fecha(e.fecha_regreso)} · ${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' : ''}</div>
+      <div>${fecha(e.fecha_salida)} → ${fecha(e.fecha_regreso)} · ${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' + ((e.edades_menores || []).length ? ' (' + e.edades_menores.map(x => x === 0 ? '<1' : x).join(', ') + ' años)' : '') : ''}</div>
       ${cancelado ? '<p><b>Este viaje fue cancelado.</b> Comunícate con tu agente para cualquier duda.</p>' : `
       <div class="saldo"><div><span class="small muted">Pagado</span><b>${dinero(r.pagado, m)}</b></div><div><span class="small muted">Saldo pendiente</span><b>${dinero(r.saldo, m)}</b></div></div>
       <div class="barra"><i style="width:${r.pct}%"></i></div><div class="small muted" style="margin-top:.3rem">${r.saldo <= 0.005 ? '¡Tu viaje está liquidado!' : `Total del viaje ${dinero(r.neto, m)}${r.descuento > 0 ? ' (incluye descuento de ' + dinero(r.descuento, m) + ')' : ''}`}</div>`}

@@ -49,7 +49,7 @@ const Panel = (() => {
     return `<label>${esc(c.l)}<input name="${c.n}" type="${c.t || 'text'}" value="${esc(val)}" ${c.step ? `step="${c.step}"` : ''} ${c.ph ? `placeholder="${esc(c.ph)}"` : ''} ${req}></label>`;
   }
   // formulario en ventana. campos: [{n,l,t,v,opts,req}] ; los pares de campos con `dos:true` van en la misma fila
-  function formulario({ titulo, campos, valores = {}, ok = 'Guardar', onSubmit, extra = '', ancho }) {
+  function formulario({ titulo, campos, valores = {}, ok = 'Guardar', onSubmit, extra = '', ancho, alEnviar }) {
     let html = '';
     for (let i = 0; i < campos.length; i++) {
       const c = campos[i];
@@ -63,6 +63,7 @@ const Panel = (() => {
       ev.preventDefault();
       const d = {};
       for (const c of campos) { const el = f.elements[c.n]; d[c.n] = c.t === 'checkbox' ? el.checked : el.value; }
+      if (alEnviar) alEnviar(d, f);
       const b = f.querySelector('button.primary'); b.disabled = true;
       try { await onSubmit(d); cerrarModal(); } catch (e) { $('#mError', m).textContent = e.message; b.disabled = false; }
     };

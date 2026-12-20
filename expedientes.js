@@ -50,14 +50,21 @@ function mount(app, { auth, soloAdmin }) {
        ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY e.fecha_salida DESC, e.id DESC LIMIT 500`, p));
   });
 
-  const leer = (b) => {
+  const leer = (b, { permitirVacio = false } = {}) => {
     const destino = txt(b.destino);
     if (!destino) return { error: 'Captura el destino' };
     if (!esFecha(b.fecha_salida) || !esFecha(b.fecha_regreso)) return { error: 'Captura fechas de salida y regreso válidas' };
     if (b.fecha_regreso < b.fecha_salida) return { error: 'El regreso no puede ser antes de la salida' };
     const adultos = entero(b.adultos, 1), menores = entero(b.menores, 0);
     if (adultos + menores < 1) return { error: 'Debe haber al menos un pasajero' };
-    return { v: { destino, salida: b.fecha_salida, regreso: b.fecha_regreso, adultos, menores, moneda: b.moneda === 'USD' ? 'USD' : 'MXN', notas: txt(b.notas) } };
+    if (menores > 12) return { error: 'Máximo 12 menores por expediente' };
+    let edades = b.edades_menores;
+    if (typeof edades === 'string') edades = edades.split(',').filter(x => x.trim() !== '');
+    edades = Array.isArray(edades) ? edades.map(Number) : [];
+    if (menores === 0) edades = [];
+    else if (edades.length !== menores && !(permitirVacio && edades.length === 0)) return { error: 'Indica la edad de cada menor' };
+    if (edades.some(x => !Number.isInteger(x) || x < 0 || x > 17)) return { error: 'La edad de los menores debe estar entre 0 y 17 años' };
+    return { v: { destino, salida: b.fecha_salida, regreso: b.fecha_regreso, adultos, menores, edades, moneda: b.moneda === 'USD' ? 'USD' : 'MXN', notas: txt(b.notas) } };
   };
 
   app.post('/api/expedientes', auth, async (req, res) => {
@@ -68,9 +75,9 @@ function mount(app, { auth, soloAdmin }) {
     const out = await db.tx(async () => {
       const folio = await nuevoFolio();
       const r = await db.run(
-        `INSERT INTO expedientes (folio, cliente_id, vendedor_id, destino, fecha_salida, fecha_regreso, adultos, menores, moneda, notas)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [folio, Number(b.cliente_id), req.user.id, v.destino, v.salida, v.regreso, v.adultos, v.menores, v.moneda, v.notas]);
+        `INSERT INTO expedientes (folio, cliente_id, vendedor_id, destino, fecha_salida, fecha_regreso, adultos, menores, moneda, notas, edades_menores)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [folio, Number(b.cliente_id), req.user.id, v.destino, v.salida, v.regreso, v.adultos, v.menores, v.moneda, v.notas, v.edades]);
       await audit(req.user, 'crear', 'expediente', r.id, `${folio} · ${v.destino}`);
       return { id: r.id, folio };
     });
@@ -112,7 +119,7 @@ function mount(app, { auth, soloAdmin }) {
   app.put('/api/expedientes/:id', auth, async (req, res) => {
     const e = await cargar(req, res); if (!e) return;
     const b = req.body || {};
-    const { error, v } = leer({ ...e, ...b, fecha_salida: b.fecha_salida ?? e.fecha_salida, fecha_regreso: b.fecha_regreso ?? e.fecha_regreso });
+    const { error, v } = leer({ ...e, ...b, fecha_salida: b.fecha_salida ?? e.fecha_salida, fecha_regreso: b.fecha_regreso ?? e.fecha_regreso }, { permitirVacio: !(e.edades_menores || []).length });
     if (error) return res.status(400).json({ error });
     let estado = e.estado;
     if (b.estado && b.estado !== e.estado) {
@@ -122,8 +129,8 @@ function mount(app, { auth, soloAdmin }) {
       estado = b.estado;
     }
     await db.run(
-      `UPDATE expedientes SET destino=$1, fecha_salida=$2, fecha_regreso=$3, adultos=$4, menores=$5, moneda=$6, notas=$7, estado=$8, actualizado_en=now() WHERE id=$9`,
-      [v.destino, v.salida, v.regreso, v.adultos, v.menores, v.moneda, v.notas, estado, e.id]);
+      `UPDATE expedientes SET destino=$1, fecha_salida=$2, fecha_regreso=$3, adultos=$4, menores=$5, moneda=$6, notas=$7, estado=$8, edades_menores=$9, actualizado_en=now() WHERE id=$10`,
+      [v.destino, v.salida, v.regreso, v.adultos, v.menores, v.moneda, v.notas, estado, v.edades, e.id]);
     if (estado !== e.estado) await audit(req.user, 'modificar', 'expediente', e.id, `${e.folio}: estado ${e.estado} → ${estado}`);
     else await audit(req.user, 'modificar', 'expediente', e.id, `${e.folio}: datos del viaje`);
     if (estado === 'confirmado') await recalcularEstado(req.user, e.id); // si reactivan uno cancelado con pagos

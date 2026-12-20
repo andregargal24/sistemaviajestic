@@ -182,7 +182,7 @@ async function contratoPDF(id, version) {
   fila(doc, 'Destino', e.destino, { negrita: true });
   fila(doc, 'Salida', fechaLarga(e.fecha_salida));
   fila(doc, 'Regreso', fechaLarga(e.fecha_regreso));
-  fila(doc, 'Viajeros', `${e.adultos} adulto(s)${e.menores ? ` y ${e.menores} menor(es)` : ''}`);
+  fila(doc, 'Viajeros', `${e.adultos} adulto(s)${e.menores ? ` y ${e.menores} menor(es)${(e.edades_menores || []).length ? ' (' + e.edades_menores.map(x => (x === 0 ? '<1' : x)).join(', ') + ' años)' : ''}` : ''}`);
 
   seccion(doc, 'Servicios contratados');
   if (servicios.length) {

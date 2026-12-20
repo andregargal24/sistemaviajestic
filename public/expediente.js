@@ -25,6 +25,26 @@
     await cargar();
   });
 
+  // ---------------- Edades de los menores ----------------
+  const OPC_EDAD = Array.from({ length: 18 }, (_, i) => [i, i === 0 ? 'Menos de 1 año' : i === 1 ? '1 año' : i + ' años']);
+  const textoEdades = (e) => (e.edades_menores || []).length ? ' (' + e.edades_menores.map(x => x === 0 ? '<1' : x).join(', ') + ' años)' : '';
+  // Al cambiar el número de menores aparece una caja desplegable por cada uno para elegir su edad.
+  function edadesUI(form, inicial = []) {
+    const inp = form.querySelector('[name=menores]');
+    const cont = document.createElement('div');
+    inp.closest('.dos').after(cont);
+    const pintar = () => {
+      const n = Math.max(0, Math.min(12, parseInt(inp.value, 10) || 0));
+      const actual = [...cont.querySelectorAll('select')].map(s => s.value);
+      cont.innerHTML = n ? `<div class="muted small" style="margin:.2rem 0">Edad de cada menor</div><div class="edades-g">${Array.from({ length: n }, (_, i) => {
+        const v = String(actual[i] ?? inicial[i] ?? '');
+        return `<label>Menor ${i + 1}<select name="edad" required><option value="">Elige…</option>${OPC_EDAD.map(([k, t]) => `<option value="${k}" ${String(k) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+      }).join('')}</div>` : '';
+    };
+    inp.addEventListener('input', pintar); pintar();
+    return () => [...cont.querySelectorAll('select[name=edad]')].map(s => Number(s.value));
+  }
+
   // ---------------- Alta ----------------
   async function nuevo(el, clienteId) {
     const clientes = await api('GET', '/api/clientes');
@@ -38,8 +58,9 @@
         <label>Notas<textarea name="notas" rows="2"></textarea></label>
         <p class="error" id="err"></p><div class="pie"><button class="btn primary">Crear expediente</button></div></form>`;
     $('#nc', el).onclick = () => window.formCliente(null, (r) => { location.hash = '#/expedientes/nuevo?cliente=' + r.id; Panel.ruta(); });
+    const leerEdades = edadesUI($('#f', el));
     $('#f', el).onsubmit = async (e) => {
-      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); delete d.edad; d.edades_menores = leerEdades();
       try { const r = await api('POST', '/api/expedientes', d); toast('Expediente ' + r.folio + ' creado'); location.hash = '#/expedientes/' + r.id; } catch (er) { $('#err', el).textContent = er.message; }
     };
   }
@@ -59,7 +80,7 @@
       <div class="card"><div class="grid" style="margin:0">
         <div><div class="muted small">Cliente</div><b><a href="#/clientes/${e.cliente.id}">${esc(e.cliente.nombre)}</a></b><div class="small">${esc(e.cliente.telefono || '')} ${esc(e.cliente.email || '')}</div></div>
         <div><div class="muted small">Destino</div><b>${esc(e.destino)}</b><div class="small">${fecha(e.fecha_salida)} → ${fecha(e.fecha_regreso)}</div></div>
-        <div><div class="muted small">Viajeros</div><b>${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' : ''}</b></div>
+        <div><div class="muted small">Viajeros</div><b>${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' + textoEdades(e) : ''}</b></div>
         <div><div class="muted small">Moneda</div><b>${esc(e.moneda)}</b></div></div>
         ${e.notas ? `<p class="small muted" style="margin:.6rem 0 0">${esc(e.notas)}</p>` : ''}</div>
       <div class="grid">
@@ -96,10 +117,10 @@
     const act = (fn) => async (...a) => { try { await fn(...a); } catch (er) { falla(er); } };
 
     // -- datos del viaje / estado
-    on('#edit', () => formulario({ titulo: 'Editar datos del viaje', valores: e,
+    on('#edit', () => { let leerEdades = () => []; const m = formulario({ titulo: 'Editar datos del viaje', valores: e, alEnviar: (d) => { d.edades_menores = leerEdades(); },
       campos: [{ n: 'destino', l: 'Destino', req: 1 }, { n: 'fecha_salida', l: 'Salida', t: 'date', req: 1, dos: 1 }, { n: 'fecha_regreso', l: 'Regreso', t: 'date', req: 1 }, { n: 'adultos', l: 'Adultos', t: 'number', dos: 1 }, { n: 'menores', l: 'Menores', t: 'number' },
         { n: 'moneda', l: 'Moneda', t: 'select', opts: [['MXN', 'MXN'], ['USD', 'USD']] }, { n: 'notas', l: 'Notas', t: 'textarea' }],
-      onSubmit: async (d) => { await api('PUT', '/api/expedientes/' + id, d); toast('Guardado'); recargar(); } }));
+      onSubmit: async (d) => { await api('PUT', '/api/expedientes/' + id, d); toast('Guardado'); recargar(); } }); leerEdades = edadesUI(m.querySelector('form'), e.edades_menores || []); });
     on('#conf', act(async () => { await api('PUT', '/api/expedientes/' + id, { ...e, estado: 'confirmado' }); recargar(); }));
     on('#cancel', act(async () => { if (await confirmar('¿Cancelar este expediente? Ya no se podrán registrar pagos ni enlaces.', 'Cancelar expediente')) { await api('PUT', '/api/expedientes/' + id, { ...e, estado: 'cancelado' }); recargar(); } }));
     on('#react', act(async () => { await api('PUT', '/api/expedientes/' + id, { ...e, estado: 'confirmado' }); recargar(); }));
