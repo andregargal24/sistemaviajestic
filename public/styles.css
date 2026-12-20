@@ -29,8 +29,8 @@ a{color:var(--mar)}
 .nav .sep{margin:.8rem .8rem .2rem;font-size:.72rem;letter-spacing:.08em;color:#8fb0a0;text-transform:uppercase}
 .nav .pill{background:var(--sol);color:var(--bosque);font-weight:700;font-size:.72rem;border-radius:99px;padding:0 .5rem}
 .nav .bottom{margin-top:auto}
-.main{padding:1.2rem 1.4rem 3rem;max-width:1200px;width:100%}
-@media(max-width:800px){.app{grid-template-columns:1fr}.topbar{grid-column:1}.icon-btn{display:block}.nav{position:fixed;inset:55px 25% 0 0;z-index:20;transform:translateX(-105%);transition:.2s;overflow:auto}.nav.open{transform:none}.main{padding:1rem .8rem 3rem}}
+.main{padding:1.2rem 1.4rem 3rem;max-width:1200px;width:100%;min-width:0}
+@media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}.main{min-width:0}.topbar .muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem}.topbar{grid-column:1}.icon-btn{display:block}.nav{position:fixed;inset:55px 25% 0 0;z-index:20;transform:translateX(-105%);transition:.2s;overflow:auto}.nav.open{transform:none}.main{padding:1rem .8rem 3rem}}
 /* componentes */
 .card{background:#fff;border:1px solid var(--borde);border-radius:var(--r);padding:1rem 1.1rem;margin-bottom:1rem}
 .card>h2,.card>.card-h h2{font-size:1.05rem}
@@ -89,3 +89,44 @@ tr.click{cursor:pointer}tr.click:hover td{background:#fbfbf3}
 .toast.err{background:var(--rojo)}
 
 .edades-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.5rem}
+
+/* ---------- Celulares ---------- */
+@media(max-width:640px){
+  html,body{overflow-x:hidden}
+  input,select,textarea{font-size:16px} /* evita el zoom automático de iPhone al escribir */
+  .btn{min-height:42px}.btn.sm{min-height:38px;padding:.3rem .7rem}
+  .icon-btn{min-width:42px;min-height:42px}
+  .main{padding:.8rem .65rem 4rem}
+  .card{padding:.8rem .8rem}
+  .page-h{gap:.5rem}.page-h h1{font-size:1.2rem}
+  .page-h>.btn{flex:1 1 auto}
+  .card-h>div{display:flex;flex-wrap:wrap;gap:.4rem;width:100%}.card-h>div>.btn{flex:1 1 auto}.card-h>.btn{flex:0 0 auto}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+  .stat{padding:.65rem .75rem}.stat b{font-size:1.2rem}
+  .filtros input,.filtros select{min-width:0!important;flex:1 1 100%;width:100%}
+  .filtros input[type=date]{flex:1 1 44%}
+  .kv{grid-template-columns:1fr;gap:0}.kv dd{margin-bottom:.4rem}
+  .toasts{left:.7rem;right:.7rem;bottom:.7rem}.toast{max-width:none}
+  /* ventanas: suben desde abajo, como en una app */
+  .modal-bg{align-items:end;padding:0}
+  .modal{max-width:none!important;border-radius:18px 18px 0 0;max-height:94vh;padding:1rem .9rem 5rem;position:relative}
+  .modal .pie{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--borde);padding:.6rem .8rem calc(.6rem + env(safe-area-inset-bottom));margin:0;z-index:2}
+  .modal .pie .btn{flex:1}
+  .form .dos{grid-template-columns:1fr}
+  /* tablas -> tarjetas (los encabezados se copian a cada celda con JS) */
+  .tbl-wrap{overflow:visible}
+  table.resp,table.resp tbody{display:block;width:100%}
+  table.resp tr:has(>th){display:none}
+  table.resp tr{display:block;border:1px solid var(--borde);border-radius:12px;padding:.35rem .75rem;margin-bottom:.6rem;background:#fff}
+  table.resp tr.click:hover td{background:none}
+  table.resp td{display:block;position:relative;border:0;border-bottom:1px solid #edf0e6;padding:.4rem 0;text-align:left;min-height:1.9rem}
+  table.resp td:last-child{border-bottom:0}
+  table.resp td[data-l]{padding-left:38%;min-height:2.3rem}
+  table.resp td[data-l]::before{content:attr(data-l);position:absolute;left:0;top:.5rem;width:34%;line-height:1.15;color:var(--mar);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  table.resp td.right{text-align:left}
+  table.resp.sin-cab td{padding:.12rem 0;border:0;min-height:0}
+  table.resp.sin-cab tr{padding:.5rem .75rem}
+  table.resp.sin-cab td:first-child{color:var(--gris);font-size:.82rem}
+  table.resp td.acciones{display:flex;justify-content:flex-start;padding-top:.55rem}
+  table.resp td.acciones .btn{flex:1 1 auto}
+}

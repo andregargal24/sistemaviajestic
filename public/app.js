@@ -66,6 +66,20 @@ const Panel = (() => {
     return { datos };
   }
 
+  // En celular las tablas se muestran como tarjetas: cada celda lleva el nombre de su columna
+  function etiquetarTablas(raiz) {
+    raiz.querySelectorAll('table:not(.resp)').forEach((t) => {
+      const filas = [...t.querySelectorAll('tr')], cab = filas.find(r => r.querySelector('th'));
+      if (!cab) { t.classList.add('resp', 'sin-cab'); return; } // sin encabezados: cada fila es una tarjeta simple
+      const cols = [...cab.children].map(h => h.textContent.trim());
+      filas.forEach((tr) => { if (tr !== cab) [...tr.children].forEach((td, i) => { if (td.tagName === 'TD' && cols[i]) td.dataset.l = cols[i]; }); });
+      t.classList.add('resp');
+    });
+  }
+  let _etq = false;
+  new MutationObserver(() => { if (_etq) return; _etq = true; queueMicrotask(() => { _etq = false; etiquetarTablas(document.body); }); })
+    .observe(document.body, { childList: true, subtree: true });
+
   // ---------- Ventanas y formularios ----------
   function cerrarModal() { $('#modalRoot').innerHTML = ''; }
   function modal(html, { ancho = false } = {}) {
