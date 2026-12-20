@@ -161,7 +161,7 @@ app.delete('/api/clausulas/:id', auth, soloAdmin, async (req, res) => {
 
 // ---------- Respaldo (solo administrador) ----------
 // JSON con todas las tablas (sin archivos ni contraseñas ni tokens). Railway también respalda la base.
-const TABLAS_RESPALDO = ['clientes', 'proveedores', 'cupones', 'expedientes', 'servicios', 'pasajeros', 'pagos', 'limites', 'documentos', 'clausulas', 'comprobantes', 'aceptaciones', 'auditoria'];
+const TABLAS_RESPALDO = ['clientes', 'proveedores', 'cupones', 'expedientes', 'servicios', 'pasajeros', 'pagos', 'pagos_proveedor', 'limites', 'documentos', 'clausulas', 'comprobantes', 'aceptaciones', 'auditoria'];
 app.get('/api/respaldo', auth, soloAdmin, async (req, res) => {
   const out = { generado: new Date().toISOString(), version: 1 };
   for (const t of TABLAS_RESPALDO) out[t] = await db.all(`SELECT * FROM ${t} ORDER BY 1`);
@@ -176,6 +176,7 @@ require('./catalogo').mount(app, ctx);      // clientes y proveedores
 require('./expedientes').mount(app, ctx);   // expedientes, servicios, pasajeros, time limits, cupón aplicado
 require('./cupones').mount(app, ctx);       // cupones de descuento (admin)
 require('./pagos').mount(app, ctx);         // pagos, recibos, anulación
+require('./pagosproveedor').mount(app, ctx); // pagos a operadores y proveedores con comprobante (admin)
 require('./documentos').mount(app, ctx);    // contrato, voucher, cupón de servicio
 require('./enlaces').mount(app, ctx);       // magic links, comprobantes, portal del cliente
 require('./recordatorios').mount(app, ctx); // cobros por recordar + dashboard

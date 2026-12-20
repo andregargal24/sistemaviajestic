@@ -47,6 +47,25 @@ const Panel = (() => {
     } catch (e) { falla(e); }
   }
 
+  // Adjuntar la foto o el PDF de un comprobante. La foto del celular se reduce antes de subirla.
+  const campoArchivo = (etiqueta = 'Comprobante (foto o PDF, opcional)') => `<label>${esc(etiqueta)}<input type="file" name="archivo" accept="image/*,application/pdf"></label>`;
+  async function leerAdjuntoForm(f) {
+    const el = f.elements.archivo, file = el && el.files && el.files[0];
+    if (!file) return null;
+    let blob = file;
+    if (file.type.startsWith('image/') && file.size > 700 * 1024) {
+      try {
+        const bmp = await createImageBitmap(file), k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+      } catch { throw new Error('No se pudo leer la imagen. Usa una foto JPG o PNG, o un PDF'); }
+    } else if (!file.type.startsWith('image/') && file.type !== 'application/pdf') throw new Error('Solo se aceptan imágenes o PDF');
+    if (blob.size > 5 * 1024 * 1024) throw new Error('El archivo pesa más de 5 MB');
+    const datos = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+    return { datos };
+  }
+
   // ---------- Ventanas y formularios ----------
   function cerrarModal() { $('#modalRoot').innerHTML = ''; }
   function modal(html, { ancho = false } = {}) {
@@ -63,14 +82,14 @@ const Panel = (() => {
     return `<label>${esc(c.l)}<input name="${c.n}" type="${c.t || 'text'}" value="${esc(val)}" ${c.step ? `step="${c.step}"` : ''} ${c.ph ? `placeholder="${esc(c.ph)}"` : ''} ${req}></label>`;
   }
   // formulario en ventana. campos: [{n,l,t,v,opts,req}] ; los pares de campos con `dos:true` van en la misma fila
-  function formulario({ titulo, campos, valores = {}, ok = 'Guardar', onSubmit, extra = '', ancho, alEnviar }) {
+  function formulario({ titulo, campos, valores = {}, ok = 'Guardar', onSubmit, extra = '', extraFin = '', ancho, alEnviar }) {
     let html = '';
     for (let i = 0; i < campos.length; i++) {
       const c = campos[i];
       if (c.dos && campos[i + 1]) { html += `<div class="dos">${campoHtml(c, valores[c.n])}${campoHtml(campos[i + 1], valores[campos[i + 1].n])}</div>`; i++; }
       else html += campoHtml(c, valores[c.n]);
     }
-    const m = modal(`<h2>${esc(titulo)}</h2><form class="form">${extra}${html}<p class="error" id="mError"></p><div class="pie"><button type="button" class="btn" id="mCancel">Cancelar</button><button class="btn primary">${esc(ok)}</button></div></form>`, { ancho });
+    const m = modal(`<h2>${esc(titulo)}</h2><form class="form">${extra}${html}${extraFin}<p class="error" id="mError"></p><div class="pie"><button type="button" class="btn" id="mCancel">Cancelar</button><button class="btn primary">${esc(ok)}</button></div></form>`, { ancho });
     $('#mCancel', m).onclick = cerrarModal;
     const f = $('form', m); const first = f.querySelector('input,select,textarea'); if (first) first.focus();
     f.onsubmit = async (ev) => {
@@ -106,7 +125,7 @@ const Panel = (() => {
   // ---------- Rutas ----------
   const NAV = [
     ['dashboard', 'Inicio'], ['expedientes', 'Expedientes'], ['clientes', 'Clientes'], ['recordatorios', 'Recordatorios', 'rec'],
-    ['limites', 'Time limits'], ['pagos', 'Pagos'], ['proveedores', 'Proveedores'],
+    ['limites', 'Time limits'], ['pagos', 'Pagos'], ['pagosprov', 'Pagos a proveedor', 'admin'], ['proveedores', 'Proveedores'],
     ['---', 'Administración', 'admin'], ['cupones', 'Cupones', 'admin'], ['usuarios', 'Usuarios', 'admin'], ['auditoria', 'Bitácora', 'admin'], ['config', 'Configuración', 'admin'],
   ];
   function pintarNav(ruta) {
@@ -162,6 +181,6 @@ const Panel = (() => {
     if (S.token) entrar(); else $('#login').classList.remove('hidden');
   }
 
-  return { S, $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, abrirPdf, verArchivo, modal, cerrarModal, formulario, confirmar, copiar, badge, badgeEstado, badgeUrgencia, ESTADOS,
+  return { S, $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, abrirPdf, verArchivo, campoArchivo, leerAdjuntoForm, modal, cerrarModal, formulario, confirmar, copiar, badge, badgeEstado, badgeUrgencia, ESTADOS,
     vista: (n, f) => { S.vistas[n] = f; }, ruta, iniciar, esAdmin: () => S.user && S.user.rol === 'admin' };
 })();

@@ -169,7 +169,29 @@ CREATE TABLE IF NOT EXISTS pagos (
   registrado_por INTEGER REFERENCES usuarios(id),
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE pagos ADD COLUMN IF NOT EXISTS archivo_id INTEGER REFERENCES archivos(id);
 CREATE INDEX IF NOT EXISTS idx_pagos_exp ON pagos(expediente_id);
+
+-- Pagos que Viajestic hace a operadores y proveedores (el costo del viaje), con su comprobante.
+CREATE TABLE IF NOT EXISTS pagos_proveedor (
+  id SERIAL PRIMARY KEY,
+  expediente_id INTEGER NOT NULL REFERENCES expedientes(id),
+  proveedor_id INTEGER NOT NULL REFERENCES proveedores(id),
+  servicio_id INTEGER REFERENCES servicios(id) ON DELETE SET NULL,
+  limite_id INTEGER REFERENCES limites(id) ON DELETE SET NULL,
+  monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
+  metodo TEXT NOT NULL CHECK (metodo IN ('transferencia','efectivo','tarjeta','deposito','cheque')),
+  referencia TEXT,
+  fecha DATE NOT NULL,
+  nota TEXT,
+  archivo_id INTEGER REFERENCES archivos(id),
+  anulado BOOLEAN NOT NULL DEFAULT FALSE,
+  motivo_anulacion TEXT,
+  anulado_por INTEGER REFERENCES usuarios(id),
+  registrado_por INTEGER REFERENCES usuarios(id),
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pagprov_exp ON pagos_proveedor(expediente_id);
 
 -- Time limits: fechas límite de pago a proveedores y de cobro al cliente.
 CREATE TABLE IF NOT EXISTS limites (

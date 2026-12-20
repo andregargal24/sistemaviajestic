@@ -85,10 +85,31 @@
       const tot = {}; filas.filter(x => !x.anulado).forEach(x => { tot[x.moneda] = (tot[x.moneda] || 0) + x.monto; });
       $('#lista', el).innerHTML = filas.length ? `<p><b>Total del periodo:</b> ${Object.entries(tot).map(([m, t]) => dinero(t, m)).join(' · ') || dinero(0)}</p><div class="tbl-wrap"><table><tr><th>Fecha</th><th>Recibo</th><th>Expediente</th><th>Método</th><th class="right">Monto</th><th>Registró</th><th></th></tr>${filas.map(x => `<tr style="${x.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
         <td>${fecha(x.fecha)}</td><td>${esc(x.recibo)}</td><td><a href="#/expedientes/${x.expediente_id}">${esc(x.folio)}</a><div class="small muted">${esc(x.cliente)}</div></td><td>${esc(x.metodo)}<div class="small muted">${esc(x.referencia || '')}</div></td>
-        <td class="right">${dinero(x.monto, x.moneda)}</td><td class="small">${esc(x.registro || 'Sistema')}</td><td class="right"><button class="btn sm" data-r="${x.id}">Recibo</button></td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos en este periodo.</p>';
+        <td class="right">${dinero(x.monto, x.moneda)}</td><td class="small">${esc(x.registro || 'Sistema')}</td><td class="right"><button class="btn sm" data-r="${x.id}">Recibo</button>${x.tiene_comprobante ? ` <button class="btn sm" data-c="${x.id}">Comprobante</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos en este periodo.</p>';
       el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => abrirPdf(`/api/pagos/${b.dataset.r}/recibo`));
+      el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => verArchivo(`/api/pagos/${b.dataset.c}/comprobante`));
     };
     let tm; el.querySelectorAll('input,select').forEach(i => { i.oninput = i.onchange = () => { clearTimeout(tm); tm = setTimeout(() => cargar().catch(falla), 250); }; });
+    await cargar();
+  });
+
+  // ---------------- Pagos a proveedor (tesorería, solo administrador) ----------------
+  vista('pagosprov', async (el) => {
+    const mes = hoyISO().slice(0, 8) + '01';
+    el.innerHTML = `<div class="page-h"><h1>Pagos a proveedor</h1></div>
+      <p class="muted small" style="margin-top:0">Lo que se paga a operadores y proveedores. Se registra desde cada expediente, en la tarjeta "Pagos a proveedor" o con el botón "Pagar" de un time limit.</p>
+      <div class="filtros"><input id="q" placeholder="Proveedor, folio, cliente o referencia" style="min-width:240px"><input id="desde" type="date" value="${mes}" title="Desde"><input id="hasta" type="date" title="Hasta"></div><div class="card" id="lista"></div>`;
+    const cargar = async () => {
+      const p = new URLSearchParams({ q: $('#q', el).value, desde: $('#desde', el).value, hasta: $('#hasta', el).value });
+      const filas = await api('GET', '/api/pagos-proveedor?' + p);
+      const tot = {}; filas.filter(x => !x.anulado).forEach(x => { tot[x.moneda] = (tot[x.moneda] || 0) + x.monto; });
+      $('#lista', el).innerHTML = filas.length ? `<p><b>Total pagado en el periodo:</b> ${Object.entries(tot).map(([m, t]) => dinero(t, m)).join(' · ') || dinero(0)}</p><div class="tbl-wrap"><table><tr><th>Fecha</th><th>Pagado a</th><th>Expediente</th><th>Método</th><th class="right">Monto</th><th></th></tr>${filas.map(x => `<tr style="${x.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
+        <td>${fecha(x.fecha)}</td><td>${esc(x.proveedor)}<div class="small muted">${esc(x.servicio || 'Todo el expediente')}</div></td><td><a href="#/expedientes/${x.expediente_id}">${esc(x.folio)}</a><div class="small muted">${esc(x.cliente)}</div></td>
+        <td>${esc(x.metodo)}<div class="small muted">${esc(x.referencia || '')}</div></td><td class="right">${dinero(x.monto, x.moneda)}</td>
+        <td class="right">${x.tiene_comprobante ? `<button class="btn sm" data-c="${x.id}">Comprobante</button>` : '<span class="small muted">Sin comprobante</span>'}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos a proveedor en este periodo.</p>';
+      el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => verArchivo(`/api/pagos-proveedor/${b.dataset.c}/comprobante`));
+    };
+    let tm; el.querySelectorAll('input').forEach(i => { i.oninput = i.onchange = () => { clearTimeout(tm); tm = setTimeout(() => cargar().catch(falla), 250); }; });
     await cargar();
   });
 })();

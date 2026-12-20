@@ -1,6 +1,6 @@
 // Expedientes: lista, alta y detalle (servicios, pasajeros, pagos, time limits, documentos y enlace del cliente).
 (() => {
-  const { $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, formulario, confirmar, copiar, abrirPdf, badge, badgeEstado, badgeUrgencia, vista, esAdmin, modal, cerrarModal } = Panel;
+  const { $, esc, dinero, fecha, fechaHora, hoyISO, api, toast, falla, formulario, confirmar, copiar, abrirPdf, verArchivo, campoArchivo, leerAdjuntoForm, badge, badgeEstado, badgeUrgencia, vista, esAdmin, modal, cerrarModal } = Panel;
   const METODOS = [['transferencia', 'Transferencia'], ['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['deposito', 'Depósito'], ['cheque', 'Cheque']];
   const TIPO_LIMITE = [['cobro_cliente', 'Cobro al cliente'], ['anticipo_proveedor', 'Anticipo a proveedor'], ['liquidacion_proveedor', 'Liquidación a proveedor']];
   const tipoTxt = (t, lista) => (lista.find(x => x[0] === t) || [, t])[1];
@@ -103,17 +103,19 @@
         ${e.pasajeros.length ? `<table><tr><th>Nombre</th><th>Nacimiento</th><th>Documento</th><th></th></tr>${e.pasajeros.map((p, i) => `<tr><td>${esc(p.nombre)} ${p.es_titular ? badge('ok', 'Titular') : ''}</td><td>${fecha(p.fecha_nacimiento)}</td><td>${esc(p.documento || '—')}</td><td class="acciones"><button class="btn sm" data-ep="${i}">Editar</button><button class="btn sm danger" data-dp="${p.id}">✕</button></td></tr>`).join('')}</table>` : '<p class="vacio">Sin pasajeros. El cliente también puede capturarlos desde su enlace.</p>'}</div>
 
       <div class="card"><div class="card-h"><h2>Pagos</h2>${!cancelado ? `<button class="btn primary sm" id="apago">+ Registrar pago</button>` : ''}</div>
-        ${e.pagos.length ? `<div class="tbl-wrap"><table><tr><th>Recibo</th><th>Fecha</th><th>Tipo</th><th>Método</th><th>Referencia</th><th class="right">Monto</th><th></th></tr>${e.pagos.map(p => `<tr style="${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}"><td>${esc(p.recibo)} ${p.anulado ? badge('cancelado', 'Anulado') : ''}</td><td>${fecha(p.fecha)}</td><td>${TIPO_PAGO[p.tipo]}</td><td>${esc(p.metodo)}</td><td class="small">${esc(p.referencia || '')}</td><td class="right">${dinero(p.monto, e.moneda)}</td><td class="acciones"><button class="btn sm" data-rec="${p.id}">Recibo PDF</button>${admin && !p.anulado ? `<button class="btn sm danger" data-anu="${p.id}">Anular</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Aún no hay pagos.</p>'}</div>
+        ${e.pagos.length ? `<div class="tbl-wrap"><table><tr><th>Recibo</th><th>Fecha</th><th>Tipo</th><th>Método</th><th>Referencia</th><th class="right">Monto</th><th></th></tr>${e.pagos.map(p => `<tr style="${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}"><td>${esc(p.recibo)} ${p.anulado ? badge('cancelado', 'Anulado') : ''}</td><td>${fecha(p.fecha)}</td><td>${TIPO_PAGO[p.tipo]}</td><td>${esc(p.metodo)}</td><td class="small">${esc(p.referencia || '')}</td><td class="right">${dinero(p.monto, e.moneda)}</td><td class="acciones"><button class="btn sm" data-rec="${p.id}">Recibo PDF</button>${p.archivo_id ? `<button class="btn sm" data-vcp="${p.id}">Ver comprobante</button>` : (!p.anulado ? `<button class="btn sm" data-acp="${p.id}">Adjuntar comprobante</button>` : '')}${admin && !p.anulado ? `<button class="btn sm danger" data-anu="${p.id}">Anular</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Aún no hay pagos.</p>'}</div>
 
       <div class="card"><div class="card-h"><h2>Time limits</h2><div><button class="btn sm" id="acal">Calendario de cobros</button> <button class="btn sm" id="alim">+ Time limit</button></div></div>
-        ${e.limites.length ? `<div class="tbl-wrap"><table><tr><th>Tipo</th><th>Fecha límite</th><th>Servicio</th><th class="right">Monto</th><th>Estado</th><th></th></tr>${e.limites.map((l, i) => `<tr><td>${tipoTxt(l.tipo, TIPO_LIMITE)}</td><td>${fecha(l.fecha_limite)}</td><td class="small">${esc(l.servicio || '')}</td><td class="right">${dinero(l.monto, e.moneda)}</td><td>${l.estado === 'pendiente' ? badgeUrgencia(l.urgencia) : badge(l.estado)}</td><td class="acciones">${l.tipo !== 'cobro_cliente' && l.estado === 'pendiente' ? `<button class="btn sm" data-lp="${l.id}">Marcar pagado</button>` : ''}${l.tipo !== 'cobro_cliente' && l.estado === 'pagado' ? `<button class="btn sm" data-lr="${l.id}">Reabrir</button>` : ''}<button class="btn sm" data-el="${i}">Editar</button><button class="btn sm danger" data-dl="${l.id}">✕</button></td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin time limits. Los cobros al cliente se marcan solos al registrar sus pagos.</p>'}</div>
+        ${e.limites.length ? `<div class="tbl-wrap"><table><tr><th>Tipo</th><th>Fecha límite</th><th>Servicio</th><th class="right">Monto</th><th>Estado</th><th></th></tr>${e.limites.map((l, i) => `<tr><td>${tipoTxt(l.tipo, TIPO_LIMITE)}</td><td>${fecha(l.fecha_limite)}</td><td class="small">${esc(l.servicio || '')}</td><td class="right">${dinero(l.monto, e.moneda)}</td><td>${l.estado === 'pendiente' ? badgeUrgencia(l.urgencia) : badge(l.estado)}</td><td class="acciones">${l.tipo !== 'cobro_cliente' && l.estado === 'pendiente' ? (admin ? `<button class="btn primary sm" data-pl="${l.id}">Pagar</button>` : `<button class="btn sm" data-lp="${l.id}">Marcar pagado</button>`) : ''}${l.tipo !== 'cobro_cliente' && l.estado === 'pagado' ? `<button class="btn sm" data-lr="${l.id}">Reabrir</button>` : ''}<button class="btn sm" data-el="${i}">Editar</button><button class="btn sm danger" data-dl="${l.id}">✕</button></td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin time limits. Los cobros al cliente se marcan solos al registrar sus pagos.</p>'}</div>
+
+      ${admin ? '<div class="card" id="cprov"><p class="muted small">Cargando pagos a proveedor…</p></div>' : ''}
 
       <div class="card"><div class="card-h"><h2>Documentos</h2><div><button class="btn sm" data-gd="contrato">Generar contrato</button> <button class="btn sm" data-gd="voucher">Generar voucher</button> <button class="btn sm" data-gd="cupon">Generar cupón de servicio</button></div></div>
         ${e.documentos.length ? `<table>${e.documentos.map(d => `<tr><td>${DOC[d.tipo]} · versión ${d.version}</td><td class="small muted">${fechaHora(d.creado_en)} · ${esc(d.generado_por || '')}</td><td>${d.tipo === 'contrato' ? (d.aceptaciones ? badge('ok', 'Aceptado por el cliente') : badge('pendiente', 'Sin aceptar')) : ''}</td><td class="right"><button class="btn sm" data-vd="${d.id}">Abrir PDF</button></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay documentos generados. Cada vez que generes uno se guarda una versión nueva.</p>'}
         ${e.aceptaciones.length ? `<p class="small muted" style="margin-bottom:0">${e.aceptaciones.map(a => `Aceptó <b>${esc(a.nombre)}</b> el ${fechaHora(a.creado_en)} (IP ${esc(a.ip || '?')})`).join('<br>')}</p>` : ''}</div>
 
       <div class="card"><div class="card-h"><h2>Enlace del cliente</h2><div>${e.enlace ? '<button class="btn sm danger" id="renl">Revocar</button> ' : ''}${!cancelado ? '<button class="btn sol sm" id="venl">' + (e.enlace ? 'Ver / reenviar enlace' : 'Generar enlace') + '</button>' : ''}</div></div>
-        <p class="small muted" style="margin:0">${e.enlace ? `Activo hasta el ${fecha(e.enlace.expira_en)} · ${e.enlace.accesos} visita(s)${e.enlace.ultimo_acceso ? ', la última ' + fechaHora(e.enlace.ultimo_acceso) : ''}.` : 'El cliente podrá ver su saldo, recibos y contrato, capturar pasajeros y subir comprobantes sin usuario ni contraseña.'}</p>
+        <p class="small muted" style="margin:0">${e.enlace ? `Activo hasta el ${fecha(e.enlace.expira_en)} · ${e.enlace.accesos} visita(s)${e.enlace.ultimo_acceso ? ', la última ' + fechaHora(e.enlace.ultimo_acceso) : ''}.` : 'El cliente podrá ver su saldo, recibos y contrato, capturar pasajeros sin usuario ni contraseña.'}</p>
         ${e.comprobantes.length ? `<table style="margin-top:.6rem">${e.comprobantes.map(k => `<tr><td>Comprobante #${k.id}</td><td>${k.monto_declarado ? dinero(k.monto_declarado, e.moneda) : '—'}</td><td class="small">${esc(k.referencia || '')}</td><td>${badge(k.estado)}</td><td class="small">${esc(k.nota || '')}</td><td class="right">${k.estado === 'pendiente' ? `<button class="btn sm" data-vc="${k.id}">Revisar</button>` : ''}</td></tr>`).join('')}</table>` : ''}</div>`;
 
     const on = (sel, fn) => { const b = $(sel, el); if (b) b.onclick = fn; };
@@ -176,11 +178,18 @@
     todos('data-dp', act(async (pid) => { if (await confirmar('¿Quitar pasajero?', 'Quitar')) { await api('DELETE', '/api/pasajeros/' + pid); recargar(); } }));
 
     // -- pagos
-    on('#apago', () => formulario({ titulo: 'Registrar pago', ok: 'Registrar y generar recibo', valores: { monto: Math.max(0, r.saldo) || '', fecha: hoyISO(), metodo: 'transferencia' },
+    let mPago;
+    on('#apago', () => mPago = formulario({ titulo: 'Registrar pago', ok: 'Registrar y generar recibo', valores: { monto: Math.max(0, r.saldo) || '', fecha: hoyISO(), metodo: 'transferencia' },
       extra: `<p class="small muted" style="margin:0">Saldo pendiente: <b>${dinero(Math.max(0, r.saldo), e.moneda)}</b>. El tipo (anticipo, abono o liquidación) se calcula solo.</p>`,
       campos: [{ n: 'monto', l: 'Monto', t: 'number', step: '0.01', req: 1, dos: 1 }, { n: 'fecha', l: 'Fecha del pago', t: 'date', req: 1 }, { n: 'metodo', l: 'Método', t: 'select', opts: METODOS, dos: 1 }, { n: 'referencia', l: 'Referencia / folio (no aplica en efectivo)' }],
-      onSubmit: async (d) => { const x = await api('POST', `/api/expedientes/${id}/pagos`, d); toast('Pago registrado · ' + x.recibo); recargar(); abrirPdf(`/api/pagos/${x.id}/recibo`); } }));
+      extraFin: campoArchivo('Comprobante: foto o PDF de la transferencia, del efectivo o del recibo (opcional)'),
+      onSubmit: async (d) => { const comprobante = await leerAdjuntoForm(mPago.querySelector('form')); const x = await api('POST', `/api/expedientes/${id}/pagos`, { ...d, comprobante }); toast('Pago registrado · ' + x.recibo); recargar(); abrirPdf(`/api/pagos/${x.id}/recibo`); } }));
     todos('data-rec', (pid) => abrirPdf(`/api/pagos/${pid}/recibo`));
+    // Adjuntar (o reemplazar) la foto / PDF de un comprobante en un pago del cliente o a un proveedor
+    const formAdjuntar = (ruta) => { const m = formulario({ titulo: 'Adjuntar comprobante', ok: 'Subir', campos: [], extraFin: campoArchivo('Foto o PDF'),
+      onSubmit: async () => { const a = await leerAdjuntoForm(m.querySelector('form')); if (!a) throw new Error('Elige la foto o el PDF'); await api('POST', ruta, a); toast('Comprobante guardado'); recargar(); } }); };
+    todos('data-vcp', (pid) => verArchivo(`/api/pagos/${pid}/comprobante`));
+    todos('data-acp', (pid) => formAdjuntar(`/api/pagos/${pid}/comprobante`));
     todos('data-anu', (pid) => formulario({ titulo: 'Anular pago', ok: 'Anular', campos: [{ n: 'motivo', l: 'Motivo (queda en la bitácora y en el recibo)', t: 'textarea', req: 1 }],
       onSubmit: async (d) => { await api('POST', `/api/pagos/${pid}/anular`, d); toast('Pago anulado'); recargar(); } }));
 
@@ -207,6 +216,46 @@
     todos('data-lp', (lid) => formulario({ titulo: 'Marcar pago a proveedor', ok: 'Marcar pagado', campos: [{ n: 'referencia', l: 'Referencia del pago (opcional)' }], onSubmit: async (d) => { await api('POST', `/api/limites/${lid}/pagar`, d); recargar(); } }));
     todos('data-lr', act(async (lid) => { await api('POST', `/api/limites/${lid}/pagar`, { reabrir: true }); recargar(); }));
     todos('data-dl', act(async (lid) => { if (await confirmar('¿Eliminar este time limit?', 'Eliminar')) { await api('DELETE', '/api/limites/' + lid); recargar(); } }));
+
+    // -- pagos a proveedor (solo administrador): lo que pagamos del costo del viaje, con su comprobante
+    const cargarProv = async () => {
+      const box = $('#cprov', el); if (!box) return;
+      const d = await api('GET', `/api/expedientes/${id}/pagos-proveedor`), rs = d.resumen;
+      const m$ = (n) => dinero(n, e.moneda);
+      box.innerHTML = `<div class="card-h"><h2>Pagos a proveedor</h2><button class="btn primary sm" id="app">+ Pago a proveedor</button></div>
+        <p class="small" style="margin-top:0">Costo del viaje <b>${m$(rs.costo)}</b> · Pagado <b class="pos">${m$(rs.pagado)}</b> · Por pagar <b class="${rs.por_pagar > 0.005 ? 'neg' : 'pos'}">${m$(rs.por_pagar)}</b></p>
+        ${d.pagos.length ? `<div class="tbl-wrap"><table><tr><th>Fecha</th><th>Pagado a</th><th>Método</th><th class="right">Monto</th><th></th></tr>${d.pagos.map(p => `<tr style="${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
+          <td>${fecha(p.fecha)}</td><td>${esc(p.proveedor)}<div class="small muted">${esc(p.servicio || 'Todo el expediente')}${p.nota ? ' · ' + esc(p.nota) : ''}</div></td>
+          <td>${esc(p.metodo)}<div class="small muted">${esc(p.referencia || '')}</div></td><td class="right">${m$(p.monto)}${p.anulado ? ' ' + badge('cancelado', 'Anulado') : ''}</td>
+          <td class="acciones">${p.archivo_id ? `<button class="btn sm" data-vpp="${p.id}">Ver comprobante</button>` : (!p.anulado ? `<button class="btn sm" data-app="${p.id}">Adjuntar comprobante</button>` : '')}${!p.anulado ? `<button class="btn sm danger" data-anp="${p.id}">Anular</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Aún no se registra ningún pago a operadores o proveedores.</p>'}`;
+      box.querySelector('#app').onclick = () => formPagoProv({});
+      box.querySelectorAll('[data-vpp]').forEach(b => b.onclick = () => verArchivo(`/api/pagos-proveedor/${b.dataset.vpp}/comprobante`));
+      box.querySelectorAll('[data-app]').forEach(b => b.onclick = () => formAdjuntar(`/api/pagos-proveedor/${b.dataset.app}/comprobante`));
+      box.querySelectorAll('[data-anp]').forEach(b => b.onclick = () => formulario({ titulo: 'Anular pago a proveedor', ok: 'Anular', campos: [{ n: 'motivo', l: 'Motivo', t: 'textarea', req: 1 }],
+        onSubmit: async (x) => { await api('POST', `/api/pagos-proveedor/${b.dataset.anp}/anular`, x); toast('Pago anulado'); recargar(); } }));
+      cargarProv.resumen = rs;
+    };
+    const formPagoProv = async (pre) => {
+      const provs = (await api('GET', '/api/proveedores')).filter(p => p.activo);
+      const rs = cargarProv.resumen || { servicios: [] };
+      const provDe = (sid) => { const sv = e.servicios.find(x => String(x.id) === String(sid)); return sv ? (sv.operador_id || sv.proveedor_id || '') : ''; };
+      const porPagar = (sid) => { const s = rs.servicios.find(x => String(x.id) === String(sid)); return s ? s.por_pagar : null; };
+      const m = formulario({ titulo: 'Pago a operador / proveedor', ok: 'Registrar pago', valores: { fecha: hoyISO(), metodo: 'transferencia', ...pre },
+        extra: `<p class="small muted" style="margin:0">Por pagar de todo el expediente: <b>${dinero(rs.por_pagar || 0, e.moneda)}</b> (costo = precio − comisión).</p>`,
+        campos: [{ n: 'servicio_id', l: 'Servicio', t: 'select', opts: [['', '— Todo el expediente —'], ...e.servicios.map(s => [s.id, s.descripcion])] },
+          { n: 'proveedor_id', l: 'Se paga a', t: 'select', opts: [['', '— Elige —'], ...provs.map(p => [p.id, p.nombre + (p.tipo === 'operador' ? ' (operador)' : '')])], req: 1 },
+          { n: 'monto', l: 'Monto', t: 'number', step: '0.01', req: 1, dos: 1 }, { n: 'fecha', l: 'Fecha del pago', t: 'date', req: 1 },
+          { n: 'metodo', l: 'Método', t: 'select', opts: METODOS, dos: 1 }, { n: 'referencia', l: 'Referencia / folio (no se pide en efectivo)' }, { n: 'nota', l: 'Nota (opcional)' }],
+        extraFin: campoArchivo('Comprobante: foto o PDF de la transferencia, del efectivo o del recibo (opcional)'),
+        onSubmit: async (d) => { const comprobante = await leerAdjuntoForm(m.querySelector('form'));
+          await api('POST', `/api/expedientes/${id}/pagos-proveedor`, { ...d, comprobante, limite_id: pre.limite_id, marcar_limite: !!pre.limite_id }); toast('Pago a proveedor registrado'); recargar(); } });
+      const F = m.querySelector('form').elements; let auto = !pre.monto;
+      F.monto.addEventListener('input', () => { auto = false; });
+      F.servicio_id.addEventListener('change', () => { const p = provDe(F.servicio_id.value); if (p) F.proveedor_id.value = p; const v = porPagar(F.servicio_id.value); if (auto && v !== null) F.monto.value = v.toFixed(2); });
+    };
+    todos('data-pl', act(async (lid) => { const l = e.limites.find(x => String(x.id) === String(lid)), sv = e.servicios.find(x => String(x.id) === String(l.servicio_id));
+      await cargarProv(); await formPagoProv({ limite_id: l.id, servicio_id: l.servicio_id || '', proveedor_id: sv ? (sv.operador_id || sv.proveedor_id || '') : '', monto: l.monto }); }));
+    if (admin) cargarProv().catch(falla);
 
     // -- documentos
     todos('data-gd', act(async (tipo) => { const x = await api('POST', `/api/expedientes/${id}/documentos`, { tipo }); toast(`${DOC[tipo]} versión ${x.version} generado`); await recargar(); abrirPdf('/api/documentos/' + x.id); }));
