@@ -152,7 +152,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   let p = await api('GET', `/api/portal/${token}`, null, '');
   ok(p.s === 200 && p.j.expediente.folio && p.j.resumen.saldo === 12600, 'portal muestra saldo 12,600');
   const txtPortal = JSON.stringify(p.j);
-  ok(!/"costo"|ganancia|"proveedor":|Hotel Krystal|G12345678/.test(txtPortal), 'el portal no expone costos, proveedores ni documentos completos');
+  ok(!/"costo"|ganancia|"proveedor":|"operador|La Operadora SLP|comision|G12345678/.test(txtPortal), 'el portal no expone costos, operador, comisión ni documentos completos');
+  ok(/"hotel":"Hotel Krystal"/.test(txtPortal), 'el portal muestra el nombre del hotel');
   ok(p.j.pasajeros[0].documento === '••••678', 'documento enmascarado');
   ok(p.j.voucher_bloqueado === true && p.j.documentos.voucher === null && p.j.servicios[0].confirmacion_proveedor === null, 'voucher y claves bloqueados hasta liquidar');
   rr = await api('GET', `/api/portal/${token}/documento/${JSON.parse(require('fs').readFileSync('/tmp/ids.json')).voucher}`, null, '', true);

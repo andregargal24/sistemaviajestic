@@ -162,7 +162,10 @@ function mount(app, { auth }) {
     const cfg = await config();
     const r = await resumen(e.id);
     const puedeVoucher = cfg.voucher_requiere_liquidacion === '1' ? (r.neto > 0 && r.saldo <= 0.005) : true;
-    const servicios = (await db.all('SELECT tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor FROM servicios WHERE expediente_id = $1 ORDER BY fecha_inicio NULLS LAST, id', [e.id]))
+    const servicios = (await db.all(`SELECT s.tipo, s.descripcion, s.fecha_inicio, s.fecha_fin, s.confirmacion_proveedor, s.pax, s.bebes,
+                      CASE WHEN s.tipo = 'hotel' THEN p.nombre END hotel
+                 FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
+                WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [e.id]))
       .map(s => ({ ...s, confirmacion_proveedor: puedeVoucher ? s.confirmacion_proveedor : null }));
     const pasajeros = (await db.all('SELECT id, nombre, fecha_nacimiento, documento, es_titular FROM pasajeros WHERE expediente_id = $1 ORDER BY es_titular DESC, id', [e.id]))
       .map(p => ({ id: p.id, nombre: p.nombre, fecha_nacimiento: p.fecha_nacimiento, documento: mascara(p.documento), tiene_documento: !!p.documento, es_titular: p.es_titular }));

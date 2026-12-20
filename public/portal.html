@@ -53,6 +53,14 @@ const fecha = (f) => { if (!f) return '—'; const [y, m, d] = String(f).slice(0
 const fechaHora = (f) => new Date(f).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' });
 const TIPO = { anticipo: 'Anticipo', abono: 'Abono', liquidacion: 'Liquidación' };
 let D = null;
+// Lo que ve el cliente debajo de cada servicio: nombre del hotel y, en traslados, para cuántos pasajeros es el transporte.
+function detalleServicio(s) {
+  const total = D.expediente.adultos + D.expediente.menores, filas = [];
+  if (s.tipo === 'hotel' && s.hotel) filas.push(`🏨 <b>${esc(s.hotel)}</b>`);
+  if (s.tipo === 'traslado') filas.push(`🚐 Transporte incluido para <b>${total} pasajero${total === 1 ? '' : 's'}</b>`);
+  if (s.tipo === 'charter' && s.pax) filas.push(`✈️ <b>${s.pax} lugar${s.pax === 1 ? '' : 'es'}</b>${s.bebes ? ' + ' + s.bebes + ' bebé' + (s.bebes === 1 ? '' : 's') + ' en piernas' : ''}`);
+  return filas.map(t => `<div class="small" style="margin-top:.2rem">${t}</div>`).join('');
+}
 
 async function llamar(metodo, ruta, cuerpo) {
   const r = await fetch(base + ruta, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
@@ -87,7 +95,7 @@ function pintar() {
     ${!cancelado && r.saldo > 0.005 ? `<div class="card"><h2>Calendario de pagos</h2>${D.calendario.length ? `<table>${D.calendario.map(c => `<tr><td>${fecha(c.fecha_limite)}</td><td class="r">${dinero(c.monto, m)}</td><td class="r"><span class="badge ${c.estado === 'pagado' ? 'ok' : 'pend'}">${c.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td></tr>`).join('')}</table>` : '<p class="muted small" style="margin:0">Tu agente te compartirá las fechas de pago.</p>'}
       <p class="small muted" style="margin:.6rem 0 0">¿Ya pagaste? Sube tu comprobante abajo para que lo confirmemos.</p></div>` : ''}
 
-    <div class="card"><h2>Tu viaje</h2>${D.servicios.length ? `<table>${D.servicios.map(s => `<tr><td><b>${esc(s.descripcion)}</b><div class="small muted">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : ''}</div></td><td class="r small">${s.confirmacion_proveedor ? 'Confirmación<br><b>' + esc(s.confirmacion_proveedor) + '</b>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted small">Estamos armando tu itinerario.</p>'}
+    <div class="card"><h2>Tu viaje</h2>${D.servicios.length ? `<table>${D.servicios.map(s => `<tr><td><b>${esc(s.descripcion)}</b><div class="small muted">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : ''}</div>${detalleServicio(s)}</td><td class="r small">${s.confirmacion_proveedor ? 'Confirmación<br><b>' + esc(s.confirmacion_proveedor) + '</b>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted small">Estamos armando tu itinerario.</p>'}
       ${D.voucher_bloqueado ? '<p class="small muted" style="margin:.6rem 0 0">Tus claves de confirmación, voucher y cupones estarán disponibles cuando tu viaje esté liquidado.</p>' : ''}</div>
 
     <div class="card"><h2>Documentos</h2><div style="display:flex;gap:.5rem;flex-wrap:wrap">
