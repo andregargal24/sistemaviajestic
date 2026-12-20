@@ -173,7 +173,17 @@ function mount(app, { auth, soloAdmin }) {
   // ----- Servicios -----
   const pctDefecto = async () => { const n = Number((await config()).comision_default); return n >= 0 && n < 100 ? n : 16; };
   const leerServicio = (b, admin, previo, pctDefault = 16) => {
-    const precio = Number(b.precio);
+    // Charter: el precio es por pax y el total sale de precio × número de pax. Los bebés en piernas no ocupan asiento ni suman al total.
+    const charter = b.tipo === 'charter';
+    let pax = null, precioUnit = null, bebes = 0, precio = Number(b.precio);
+    if (charter) {
+      pax = Number(b.pax); precioUnit = Number(b.precio_unitario);
+      if (!Number.isInteger(pax) || pax < 1 || pax > 99) return { error: 'Captura el número de pax (de 1 a 99)' };
+      if (!(precioUnit >= 0)) return { error: 'Captura el precio por pax' };
+      bebes = b.bebes === undefined || b.bebes === '' || b.bebes === null ? 0 : Number(b.bebes);
+      if (!Number.isInteger(bebes) || bebes < 0 || bebes > 20) return { error: 'Número de bebés no válido' };
+      precio = Math.round(precioUnit * pax * 100) / 100;
+    }
     if (!(precio >= 0)) return { error: 'Captura un precio válido' };
     if (!txt(b.descripcion)) return { error: 'Describe el servicio' };
     if (b.fecha_inicio && !esFecha(b.fecha_inicio)) return { error: 'Fecha de inicio no válida' };
@@ -191,7 +201,7 @@ function mount(app, { auth, soloAdmin }) {
     }
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct)] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
@@ -201,8 +211,8 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -220,7 +230,7 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10 WHERE id=$11`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13 WHERE id=$14`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);

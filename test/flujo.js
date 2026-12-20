@@ -71,6 +71,20 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('PUT', `/api/servicios/${d.servicios[1].id}`, { tipo: 'traslado', descripcion: 'Traslado aeropuerto', precio: 2000, comision_pct: 99 }, ag);
   d = (await api('GET', `/api/expedientes/${ex}`)).j;
   ok(r.s === 200 && d.servicios[1].comision_pct === 17 && d.servicios[1].costo === 1660, 'el agente no cambia la comisión; se conserva el 17 %');
+  // ---- Charter: precio por pax × pax, bebé en piernas ----
+  r = await api('POST', `/api/expedientes/${ex}/servicios`, { tipo: 'charter', descripcion: '4 lugares charter', precio_unitario: 3500.5, pax: 4, bebes: 1 }, ag);
+  ok(r.s === 201, 'servicio charter con pax y bebé');
+  const chId = r.j.id;
+  d = (await api('GET', `/api/expedientes/${ex}`)).j;
+  const ch = d.servicios.find(x => x.id === chId);
+  ok(ch.precio === 14002 && ch.pax === 4 && ch.precio_unitario === 3500.5 && ch.bebes === 1, 'charter: total = precio por pax × pax (bebé no suma)');
+  ok(ch.costo === 11761.68 && ch.comision_pct === 16, 'charter: costo con la comisión por omisión');
+  r = await api('POST', `/api/expedientes/${ex}/servicios`, { tipo: 'charter', descripcion: 'sin pax', precio_unitario: 100 }, ag);
+  ok(r.s === 400, 'charter sin número de pax rechazado');
+  r = await api('PUT', `/api/servicios/${chId}`, { tipo: 'charter', descripcion: '4 lugares charter', precio_unitario: 3000, pax: 2, bebes: 0 }, ag);
+  d = (await api('GET', `/api/expedientes/${ex}`)).j;
+  ok(r.s === 200 && d.servicios.find(x => x.id === chId).precio === 6000, 'editar pax y precio recalcula el total');
+  await api('DELETE', `/api/servicios/${chId}`);
   r = await api('PUT', `/api/servicios/${d.servicios[1].id}`, { tipo: 'traslado', descripcion: 'Traslado aeropuerto', precio: 1000, comision_pct: 100 });
   ok(r.s === 400, 'comisión de 100 % rechazada');
   r = await api('PUT', `/api/servicios/${d.servicios[1].id}`, { tipo: 'traslado', descripcion: 'Traslado aeropuerto', precio: 1000, comision_pct: 16 });

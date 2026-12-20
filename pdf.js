@@ -277,6 +277,7 @@ async function cuponPDF(id, version) {
     doc.y = doc.y + 22;
     fila(doc, 'Proveedor', s.proveedor || '—', { negrita: true });
     fila(doc, 'Clave de confirmación', s.confirmacion_proveedor || 'Por confirmar', { negrita: true, color: s.confirmacion_proveedor ? MAR : ROJO });
+    if (s.pax) fila(doc, 'Pasajeros en el servicio', `${s.pax} pax${s.bebes ? ` + ${s.bebes} bebé(s) en piernas` : ''}`, { negrita: true });
     fila(doc, 'Fecha del servicio', s.fecha_inicio ? `${fechaLarga(s.fecha_inicio)}${s.fecha_fin ? ' al ' + fechaLarga(s.fecha_fin) : ''}` : '—');
     fila(doc, 'Titular', c.nombre);
     seccion(doc, 'Pasajeros');
