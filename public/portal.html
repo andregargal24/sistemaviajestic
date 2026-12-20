@@ -84,7 +84,6 @@ function pintar() {
   document.title = `Mi viaje a ${e.destino} · ${n.nombre}`;
   const cancelado = e.estado === 'cancelado';
   const contrato = D.documentos.contrato;
-  const pendiente = D.comprobantes.filter(k => k.estado === 'pendiente').length;
   $('#m').innerHTML = `
     <div class="hero"><div class="small muted">Hola, ${esc(D.cliente.split(' ')[0])}</div><h1>${esc(e.destino)}</h1>
       <div>${fecha(e.fecha_salida)} → ${fecha(e.fecha_regreso)} · ${e.adultos} adulto(s)${e.menores ? ', ' + e.menores + ' menor(es)' + ((e.edades_menores || []).length ? ' (' + e.edades_menores.map(x => x === 0 ? '<1' : x).join(', ') + ' años)' : '') : ''}</div>
@@ -94,7 +93,7 @@ function pintar() {
     </div>
 
     ${!cancelado && r.saldo > 0.005 ? `<div class="card"><h2>Calendario de pagos</h2>${D.calendario.length ? `<table>${D.calendario.map(c => `<tr><td>${fecha(c.fecha_limite)}</td><td class="r">${dinero(c.monto, m)}</td><td class="r"><span class="badge ${c.estado === 'pagado' ? 'ok' : 'pend'}">${c.estado === 'pagado' ? 'Pagado' : 'Pendiente'}</span></td></tr>`).join('')}</table>` : '<p class="muted small" style="margin:0">Tu agente te compartirá las fechas de pago.</p>'}
-      <p class="small muted" style="margin:.6rem 0 0">¿Ya pagaste? Sube tu comprobante abajo para que lo confirmemos.</p></div>` : ''}
+      <p class="small muted" style="margin:.6rem 0 0">¿Ya pagaste? Avisa a tu agente para que registre tu pago y te dé tu recibo.</p></div>` : ''}
 
     <div class="card"><h2>Tu viaje</h2>${D.servicios.length ? `<table>${D.servicios.map(s => `<tr><td><b>${esc(s.descripcion)}</b><div class="small muted">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : ''}</div>${detalleServicio(s)}</td><td class="r small">${s.confirmacion_proveedor ? 'Confirmación<br><b>' + esc(s.confirmacion_proveedor) + '</b>' : ''}</td></tr>`).join('')}</table>` : '<p class="muted small">Estamos armando tu itinerario.</p>'}
       ${D.voucher_bloqueado ? '<p class="small muted" style="margin:.6rem 0 0">Tus claves de confirmación, voucher y cupones estarán disponibles cuando tu viaje esté liquidado.</p>' : ''}</div>
@@ -113,13 +112,6 @@ function pintar() {
       <p class="small muted">${D.puede_editar_pasajeros ? 'Escribe los nombres tal como aparecen en el pasaporte o identificación con la que viajarán.' : ''}</p>
       <form id="fPas">${D.pasajeros.map(p => pasajeroHtml(p)).join('')}${D.puede_editar_pasajeros && D.pasajeros.length < D.max_pasajeros ? '<div id="nuevos"></div><button type="button" id="mas" class="sm">+ Agregar pasajero</button>' : ''}
       ${D.puede_editar_pasajeros ? '<p class="err" id="ePas"></p><button class="primary" style="margin-top:.6rem">Guardar pasajeros</button>' : ''}</form></div>
-
-    ${!cancelado ? `<div class="card"><h2>Subir comprobante de pago</h2>
-      ${pendiente ? `<div class="aviso">Tienes ${pendiente} comprobante(s) en revisión. Te confirmaremos en cuanto lo validemos.</div>` : ''}
-      <form id="fComp"><div class="dos"><label>Monto pagado<input name="monto" type="number" step="0.01" min="0" inputmode="decimal"></label><label>Referencia (opcional)<input name="referencia" maxlength="80"></label></div>
-      <label>Foto o PDF del comprobante<input name="archivo" type="file" accept="image/*,application/pdf" required></label>
-      <p class="err" id="eComp"></p><button class="primary">Enviar comprobante</button></form>
-      ${D.comprobantes.length ? `<table style="margin-top:.8rem">${D.comprobantes.map(k => `<tr><td class="small">${fechaHora(k.creado_en)}</td><td>${k.monto_declarado ? dinero(k.monto_declarado, m) : ''}</td><td class="r"><span class="badge ${k.estado === 'validado' ? 'ok' : k.estado === 'pendiente' ? 'pend' : 'mal'}">${k.estado === 'validado' ? 'Validado' : k.estado === 'pendiente' ? 'En revisión' : 'Rechazado'}</span>${k.nota ? '<div class="small muted">' + esc(k.nota) + '</div>' : ''}</td></tr>`).join('')}</table>` : ''}</div>` : ''}
 
     <div class="card"><h2>Tus pagos</h2>${D.pagos.length ? `<table><tr><th>Fecha</th><th>Concepto</th><th class="r">Monto</th><th></th></tr>${D.pagos.map(p => `<tr><td>${fecha(p.fecha)}</td><td>${TIPO[p.tipo]}<div class="small muted">${esc(p.recibo)}</div></td><td class="r">${dinero(p.monto, m)}</td><td class="r"><button class="sm" data-rec="${p.id}">Recibo</button></td></tr>`).join('')}</table>` : '<p class="muted small" style="margin:0">Aún no hay pagos registrados.</p>'}</div>
 
@@ -140,18 +132,6 @@ function pintar() {
       try { D = await llamar('POST', '/pasajeros', { pasajeros: lista }); pintar(); alert('Datos guardados. ¡Gracias!'); } catch (er) { $('#ePas').textContent = er.message; }
     };
   }
-  const fc = $('#fComp');
-  if (fc) fc.onsubmit = async (ev) => {
-    ev.preventDefault(); $('#eComp').textContent = '';
-    const f = fc.archivo.files[0]; if (!f) return;
-    if (f.size > 5 * 1024 * 1024) { $('#eComp').textContent = 'El archivo pesa más de 5 MB. Toma una captura más ligera.'; return; }
-    const btn = fc.querySelector('button'); btn.disabled = true;
-    try {
-      const datos = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1]); rd.onerror = no; rd.readAsDataURL(f); });
-      await llamar('POST', '/comprobante', { datos, monto: fc.monto.value, referencia: fc.referencia.value });
-      D = await llamar('GET', ''); pintar(); alert('¡Listo! Recibimos tu comprobante y lo estamos revisando.');
-    } catch (er) { $('#eComp').textContent = er.message; btn.disabled = false; }
-  };
 }
 function pasajeroHtml(p) {
   const ed = D.puede_editar_pasajeros;

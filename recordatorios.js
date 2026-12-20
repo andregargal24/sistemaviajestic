@@ -10,7 +10,7 @@ const primerNombre = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 function textoRecordatorio({ nombre, destino, monto, moneda, fecha, nivel, url }) {
   const cuando = nivel === 'vencido' ? `venció el ${fechaCorta(fecha)}` : nivel === 'hoy' ? 'vence hoy' : `vence el ${fechaCorta(fecha)}`;
   return `Hola ${primerNombre(nombre)}, te recordamos que el pago de ${dinero(monto, moneda)} de tu viaje a ${destino} ${cuando}. ` +
-    `Aquí puedes ver tu saldo y subir tu comprobante: ${url}  Si ya pagaste, ignora este mensaje. ¡Gracias!`;
+    `Aquí puedes ver tu saldo, tus recibos y tu contrato: ${url}  Si ya pagaste, ignora este mensaje. ¡Gracias!`;
 }
 
 function mount(app, { auth, soloAdmin }) {

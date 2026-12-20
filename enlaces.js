@@ -228,31 +228,6 @@ function mount(app, { auth }) {
     res.json(await datosPortal(req.enlace));
   });
 
-  // Comprobante de pago: queda "por validar"; nunca registra un pago por sí solo.
-  app.post('/api/portal/:token/comprobante', ...publico, async (req, res) => {
-    const b = req.body || {};
-    const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [req.enlace.expediente_id]);
-    if (e.estado === 'cancelado') return res.status(400).json({ error: 'El expediente está cancelado' });
-    if ((await db.get(`SELECT COUNT(*)::int c FROM comprobantes WHERE expediente_id = $1 AND estado = 'pendiente'`, [e.id])).c >= 5)
-      return res.status(400).json({ error: 'Ya tienes comprobantes en revisión. Espera a que tu agente los valide.' });
-    const base64 = String(b.datos || '').replace(/^data:[^;]+;base64,/, '');
-    const buf = Buffer.from(base64, 'base64');
-    if (!buf.length) return res.status(400).json({ error: 'Adjunta la foto o PDF del comprobante' });
-    if (buf.length > 5 * 1024 * 1024) return res.status(400).json({ error: 'El archivo pesa más de 5 MB' });
-    const mime = tipoReal(buf);
-    if (!mime) return res.status(400).json({ error: 'Solo se aceptan imágenes (JPG, PNG, WEBP) o PDF' });
-    const monto = b.monto === '' || b.monto == null ? null : r2(Number(b.monto));
-    if (monto != null && !(monto > 0)) return res.status(400).json({ error: 'El monto no es válido' });
-    const id = await db.tx(async () => {
-      const archivoId = await guardarArchivo(`comprobante-${e.folio}-${Date.now()}.${EXT[mime]}`, mime, buf);
-      const r = await db.run('INSERT INTO comprobantes (expediente_id, enlace_id, archivo_id, monto_declarado, referencia) VALUES ($1,$2,$3,$4,$5)',
-        [e.id, req.enlace.id, archivoId, monto, txt(b.referencia) && String(b.referencia).slice(0, 80)]);
-      await audit(SISTEMA, 'crear', 'expediente', e.id, `${e.folio}: el cliente subió un comprobante${monto ? ' por ' + monto.toFixed(2) : ''} (por validar)`);
-      return r.id;
-    });
-    res.status(201).json({ id });
-  });
-
   // Aceptación del contrato: queda ligada a la versión exacta del PDF, con fecha, IP y navegador.
   app.post('/api/portal/:token/aceptar', ...publico, async (req, res) => {
     const b = req.body || {};

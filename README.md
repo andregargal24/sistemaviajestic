@@ -1,6 +1,6 @@
 # Viajestic · Sistema administrativo
 
-Node.js + Express 5 + PostgreSQL, panel en JavaScript plano (sin build). Misma fórmula que Wonder Toys: un solo servicio en Railway, las tablas se crean solas al arrancar y los archivos (PDF y comprobantes) viven dentro de la base.
+Node.js + Express 5 + PostgreSQL, panel en JavaScript plano (sin build). Misma fórmula que Wonder Toys: un solo servicio en Railway, las tablas se crean solas al arrancar y los archivos (PDF) viven dentro de la base.
 
 ## Qué incluye
 - **Clientes, proveedores, expedientes** con servicios, pasajeros y cupón de descuento. El total se calcula con los servicios; el saldo sale siempre del libro de pagos.
@@ -8,13 +8,13 @@ Node.js + Express 5 + PostgreSQL, panel en JavaScript plano (sin build). Misma f
 - **Contrato, voucher y cupón de servicio** en PDF, con versiones. Cláusulas editables en *Configuración*.
 - **Time limits** (pagos a proveedores y cobros al cliente) con semáforo. Los cobros al cliente se marcan solos al registrar pagos. Calendario de cobros en N parcialidades.
 - **Recordatorios de cobro**: lista de cobros que vencen en N días o ya vencieron; un clic arma el mensaje de WhatsApp con el enlace del cliente.
-- **Magic links para reservas** (`/r/<token>`): el cliente ve su saldo, calendario de pagos, recibos y contrato, captura sus pasajeros, **sube comprobantes** (quedan *por validar*) y **acepta el contrato** (queda ligado a la versión del PDF, con fecha, IP y navegador).
+- **Magic links para reservas** (`/r/<token>`): el cliente ve su saldo, calendario de pagos, recibos y contrato, captura sus pasajeros y **acepta el contrato** (queda ligado a la versión del PDF, con fecha, IP y navegador).
 - Usuarios `admin` / `agente`, bitácora completa, respaldo JSON.
 
 ### Roles
 | | Agente | Admin |
 |---|---|---|
-| Expedientes, clientes, pagos, documentos, enlaces, comprobantes | ✔ | ✔ |
+| Expedientes, clientes, pagos, documentos, enlaces | ✔ | ✔ |
 | Costos y ganancia | ✘ | ✔ |
 | Anular pagos, cupones, usuarios, bitácora, configuración, respaldo | ✘ | ✔ |
 
@@ -23,7 +23,7 @@ Node.js + Express 5 + PostgreSQL, panel en JavaScript plano (sin build). Misma f
 - Expira (por omisión 30 días después del regreso) y se puede **revocar** o regenerar.
 - El portal nunca muestra costos, ganancia ni proveedores; los documentos de identidad salen enmascarados (`••••678`).
 - Voucher, cupones y claves de confirmación se liberan solo con el viaje **liquidado** (configurable).
-- Subir un comprobante **nunca registra un pago**: un agente lo valida y entonces se crea el recibo.
+- El cliente no sube pagos desde el enlace: los pagos los registra siempre un agente, que es quien genera el recibo.
 - Límite de intentos por IP, `noindex`, `no-referrer` y `no-store`.
 - La aceptación del contrato es un registro electrónico simple (nombre, fecha, IP), no una firma electrónica avanzada.
 
@@ -54,4 +54,4 @@ Variables opcionales: `PORT`, `TZ_NEGOCIO` (por omisión `America/Mexico_City`),
 ## Pendiente / ideas
 - Enviar recordatorios solos (WhatsApp Business API o correo): hoy son un clic del agente.
 - Moneda: cada expediente es MXN o USD; no hay conversión.
-- Si Railway deja de ser suficiente, los PDF y comprobantes pueden pasar a un bucket (R2/S3) sin cambiar el resto.
+- Si Railway deja de ser suficiente, los PDF pueden pasar a un bucket (R2/S3) sin cambiar el resto.

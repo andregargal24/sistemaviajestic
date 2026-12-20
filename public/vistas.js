@@ -19,7 +19,6 @@
         <a class="stat ${t.vencido ? 'alerta' : ''}" href="#/limites" style="text-decoration:none;color:inherit"><b>${t.vencido}</b><span>Time limits vencidos</span></a>
         <a class="stat ${t.hoy ? 'alerta' : ''}" href="#/limites" style="text-decoration:none;color:inherit"><b>${t.hoy}</b><span>Vencen hoy</span></a>
         <a class="stat" href="#/limites" style="text-decoration:none;color:inherit"><b>${t.urgente}</b><span>Vencen en 1–3 días</span></a>
-        <a class="stat ${d.comprobantes_pendientes ? 'alerta' : ''}" href="#/comprobantes" style="text-decoration:none;color:inherit"><b>${d.comprobantes_pendientes}</b><span>Comprobantes por validar</span></a>
       </div>
       <div class="card"><h2>Salidas en los próximos 30 días</h2>
         ${d.salidas.length ? `<div class="tbl-wrap"><table><tr><th>Salida</th><th>Expediente</th><th>Cliente</th><th>Destino</th><th>Estado</th></tr>

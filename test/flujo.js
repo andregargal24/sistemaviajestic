@@ -191,19 +191,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('POST', `/api/portal/${token}/aceptar`, { nombre: 'María Fernanda López Ruiz', acepto: true }, '');
   ok(r.s === 409, 'no se acepta dos veces la misma versión');
 
-  r = await api('POST', `/api/portal/${token}/comprobante`, { datos: Buffer.from('<script>alert(1)</script>').toString('base64') }, '');
-  ok(r.s === 400, 'archivo que no es imagen/PDF rechazado');
-  r = await api('POST', `/api/portal/${token}/comprobante`, { datos: PNG.toString('base64'), monto: 6300, referencia: 'SPEI-998' }, '');
-  ok(r.s === 201, 'comprobante subido por el cliente');
-  const comp = r.j.id;
-  d = (await api('GET', `/api/expedientes/${ex}`)).j;
-  ok(d.resumen.pagado === 6300, 'subir comprobante NO registra pago por sí solo');
-  r = await api('GET', '/api/comprobantes', null, ag);
-  ok(r.j.some(k => k.id === comp), 'aparece en pendientes por validar');
-  r = await api('POST', `/api/comprobantes/${comp}/validar`, { monto: 6300, metodo: 'transferencia', referencia: 'SPEI-998' }, ag);
-  ok(r.s === 200 && r.j.tipo === 'abono', 'agente valida: se registra abono ' + r.j.recibo);
-  r = await api('POST', `/api/comprobantes/${comp}/validar`, { monto: 1, metodo: 'efectivo' }, ag);
-  ok(r.s === 400, 'no se valida dos veces');
+  r = await api('POST', `/api/portal/${token}/comprobante`, { datos: PNG.toString('base64'), monto: 6300 }, '');
+  ok(r.s === 404, 'el portal ya no recibe comprobantes');
+  r = await api('POST', `/api/expedientes/${ex}/pagos`, { monto: 6300, metodo: 'transferencia', referencia: 'SPEI-998' }, ag);
+  ok(r.s === 201 && r.j.tipo === 'abono', 'agente registra abono ' + r.j.recibo);
 
   console.log('Recordatorios y liquidación');
   await api('POST', `/api/expedientes/${ex}/limites`, { tipo: 'cobro_cliente', fecha_limite: mas(-1), monto: 100 });
