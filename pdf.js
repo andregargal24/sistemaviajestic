@@ -109,12 +109,12 @@ const MENTA = '#dcf8ea', TABLA = '#6fc79a', CORAL = '#ee6a50', NARANJA = '#f9b34
 function olasRecibo(doc) {
   const W = doc.page.width, H = doc.page.height;
   doc.save();
-  doc.path('M355,0 C335,72 232,134 60,188 C165,116 258,62 276,0 Z').fill(NARANJA);          // ola naranja (arriba)
-  doc.path('M214,70 C150,150 40,222 0,268 L0,214 C46,170 120,126 214,70 Z').fill(CORAL);       // ola coral
-  doc.path('M0,0 L262,0 C246,76 150,128 0,176 Z').fill(BOSQUE);                                // esquina verde con el logo
-  doc.path(`M0,${H} L0,${H - 62} C48,${H - 48} 122,${H - 20} 176,${H} Z`).fill(BOSQUE);        // abajo: verde, menta y naranja
+  doc.path('M355,0 C336,58 262,112 118,146 C200,100 262,54 276,0 Z').fill(NARANJA);          // ola naranja (arriba)
+  doc.path('M206,58 C150,114 62,160 0,188 L0,148 C56,126 130,96 206,58 Z').fill(CORAL);       // ola coral
+  doc.path('M0,0 L262,0 C248,70 150,118 0,160 Z').fill(BOSQUE);                                // esquina verde con el logo
+  doc.path(`M0,${H} L0,${H - 52} C48,${H - 40} 122,${H - 16} 176,${H} Z`).fill(BOSQUE);        // abajo: verde, menta y naranja
   doc.path(`M236,${H} C300,${H - 14} 372,${H - 14} 430,${H} Z`).fill(TABLA);
-  doc.path(`M0,${H} L0,${H - 32} C92,${H - 54} 172,${H - 6} 292,${H - 30} C402,${H - 52} 478,${H - 66} ${W},${H - 46} L${W},${H} Z`).fill(NARANJA2);
+  doc.path(`M0,${H} L0,${H - 28} C92,${H - 46} 172,${H - 4} 292,${H - 24} C402,${H - 42} 478,${H - 54} ${W},${H - 38} L${W},${H} Z`).fill(NARANJA2);
   doc.restore();
   doc.image(LOGO, 14, 10, { height: 78 });
 }
@@ -147,32 +147,32 @@ async function reciboPDF(pagoId) {
   T('RECIBO DE PAGO', 235, 118, { width: W - 235 - 30, align: 'center', characterSpacing: 2 });
 
   // Datos del cliente (izquierda) y número / fecha del recibo (derecha)
-  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(11.5); T('DATOS DEL CLIENTE', 52, 176);
-  doc.fontSize(10.5).font('Helvetica-Bold').fillColor(TITULO); T('Nombre y apellidos: ', 52, 202);
+  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(11.5); T('DATOS DEL CLIENTE', 52, 186);
+  doc.fontSize(10.5).font('Helvetica-Bold').fillColor(TITULO); T('Nombre y apellidos: ', 52, 210);
   const xn = 52 + doc.widthOfString('Nombre y apellidos: ');
-  doc.fillColor('#000').font('Helvetica-Bold'); T(c.nombre, xn, 202, { width: 330 - xn, ellipsis: true });
-  if (c.telefono) { doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Teléfono: ', 52, 222); const wTel = doc.widthOfString('Teléfono: '); doc.fillColor('#000').font('Helvetica'); T(c.telefono, 52 + wTel + 4, 222); }
-  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Recibo', 372, 176); T('Fecha:', 372, 202);
-  doc.fillColor('#000').font('Helvetica'); T(p.recibo, 420, 176, { width: 135, align: 'right' }); T(fechaLarga(p.fecha), 420, 202, { width: 135, align: 'right' });
+  doc.fillColor('#000').font('Helvetica-Bold'); T(c.nombre, xn, 210, { width: 330 - xn, ellipsis: true });
+  if (c.telefono) { doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Teléfono: ', 52, 230); const wTel = doc.widthOfString('Teléfono: '); doc.fillColor('#000').font('Helvetica'); T(c.telefono, 52 + wTel + 4, 230); }
+  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Recibo', 372, 186); T('Fecha:', 372, 210);
+  doc.fillColor('#000').font('Helvetica'); T(p.recibo, 420, 186, { width: 135, align: 'right' }); T(fechaLarga(p.fecha), 420, 210, { width: 135, align: 'right' });
 
   // Datos de la reserva
   const hoteles = [...new Set(servicios.filter(s => s.tipo === 'hotel' && s.proveedor).map(s => s.proveedor))].join(', ');
   const tipos = [...new Set(servicios.map(s => ETIQUETA_SERVICIO[s.tipo] || s.tipo))].join(', ');
-  const yb = 252, hb = hoteles ? 108 : 90;
-  doc.rect(30, yb, W - 60, hb).fill(MENTA);
-  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(11.5); T('DATOS DE LA RESERVA', 44, yb + 11);
+  const yb = 260, hb = hoteles ? 114 : 96;
+  doc.rect(18, yb, W - 36, hb).fill(MENTA);
+  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(11.5); T('DATOS DE LA RESERVA', 54, yb + 12);
   const linea2 = (etq, val, x, y, wMax) => { doc.font('Helvetica-Bold').fontSize(10).fillColor('#111'); T(etq + ' ', x, y); const ex = x + doc.widthOfString(etq + ' '); doc.font('Helvetica-Bold').fillColor('#111'); T(val, ex, y, { width: wMax - (ex - x), ellipsis: true }); };
-  let yy = yb + 34;
-  linea2('Destino:', e.destino, 44, yy, 300); yy += 16;
-  if (tipos) { linea2('Servicio:', tipos, 44, yy, 300); yy += 16; }
-  if (hoteles) { linea2('Hotel:', hoteles, 44, yy, 330); yy += 16; }
-  linea2('Fecha de salida:', fechaLarga(e.fecha_salida), 44, yy, 300); yy += 16;
-  linea2('Fecha de regreso:', fechaLarga(e.fecha_regreso), 44, yy, 300);
-  linea2('Lugares:', String((e.adultos || 0) + (e.menores || 0)), 400, yb + 34, 150);
-  linea2('Folio:', e.folio, 400, yb + 50, 150);
+  let yy = yb + 36;
+  linea2('Destino:', e.destino, 54, yy, 300); yy += 16;
+  if (tipos) { linea2('Servicio:', tipos, 54, yy, 300); yy += 16; }
+  if (hoteles) { linea2('Hotel:', hoteles, 54, yy, 330); yy += 16; }
+  linea2('Fecha de salida:', fechaLarga(e.fecha_salida), 54, yy, 300); yy += 16;
+  linea2('Fecha de regreso:', fechaLarga(e.fecha_regreso), 54, yy, 300);
+  linea2('Lugares:', String((e.adultos || 0) + (e.menores || 0)), 400, yb + 34, 160);
+  linea2('Folio:', e.folio, 400, yb + 50, 160);
 
   // Detalle de pagos
-  let yt = yb + hb + 28;
+  let yt = yb + hb + 22;
   const xs = [45, 230, 415], wc = 140;
   doc.fillColor('#fff').font('Helvetica').fontSize(11.5);
   ['Fecha', 'Pago', 'Cantidad'].forEach((h, k) => { doc.rect(xs[k], yt, wc, 28).fill(TABLA); doc.fillColor('#fff'); T(h, xs[k], yt + 9, { width: wc, align: 'center' }); });
@@ -197,25 +197,33 @@ async function reciboPDF(pagoId) {
   T(`Este recibo: ${dinero(p.monto, e.moneda)} (${importeEnLetra(p.monto, e.moneda)})`, 45, yt - 2, { width: W - 90, align: 'center' });
 
   // Firmas
-  const ys = yt + 40;
+  const ys = yt + 34;
   doc.fillColor('#111').font('Helvetica').fontSize(11);
   T(p.recibio || '', 70, ys - 18, { width: 200, align: 'center', ellipsis: true }); T(c.nombre, 325, ys - 18, { width: 200, align: 'center', ellipsis: true });
   doc.lineWidth(0.9).strokeColor('#2c7fd1'); doc.moveTo(66, ys).lineTo(274, ys).stroke(); doc.moveTo(321, ys).lineTo(529, ys).stroke();
   doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(11); T('Recibe', 66, ys + 10, { width: 208, align: 'center' }); T('Cliente', 321, ys + 10, { width: 208, align: 'center' });
 
   // Leyenda
-  const yl = ys + 36;
-  doc.roundedRect(60, yl, W - 120, 44, 6).lineWidth(0.8).strokeColor(TABLA).stroke();
+  const yl = ys + 32;
+  doc.roundedRect(60, yl, W - 120, 42, 6).lineWidth(0.8).strokeColor(TABLA).stroke();
   doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(9.5);
   doc.text('Este recibo solo ampara la cantidad indicada en él y se rige por el contrato de servicios del expediente.', 70, yl + 6, { width: W - 140, align: 'center' });
   const razon = `${cfg.negocio_razon_social || cfg.negocio_nombre || ''}${cfg.negocio_rfc ? ' · RFC ' + cfg.negocio_rfc : ''}`;
-  if (razon.trim()) { doc.fillColor(GRIS).font('Helvetica').fontSize(7.5); T(razon, 70, yl + 31, { width: W - 140, align: 'center' }); }
+  if (razon.trim()) { doc.fillColor(GRIS).font('Helvetica').fontSize(7.5); T(razon, 70, yl + 30, { width: W - 140, align: 'center' }); }
 
   // Contacto (izquierda) y totales (derecha)
-  const yc = yl + 62;
-  doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Información de Contacto', 44, yc);
+  const yc = yl + 56;
+  const hayContacto = cfg.negocio_telefono || cfg.negocio_whatsapp || cfg.negocio_direccion;
+  if (hayContacto) { doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(10.5); T('Información de Contacto', 44, yc); }
   let yi = yc + 28;
-  if (cfg.negocio_telefono) { iconoRecibo(doc, 56, yi + 7, 'tel'); doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(9.5); T('Teléfono:', 76, yi - 1); doc.fillColor('#111'); T(cfg.negocio_telefono, 76, yi + 11); yi += 34; }
+  const tel = cfg.negocio_telefono, wa = cfg.negocio_whatsapp, mismo = tel && wa && tel.replace(/\D/g, '') === wa.replace(/\D/g, '');
+  if (tel || wa) {
+    iconoRecibo(doc, 56, yi + 7, 'tel');
+    doc.fillColor(TITULO).font('Helvetica-Bold').fontSize(9.5); T(mismo ? 'Teléfono y WhatsApp:' : tel ? 'Teléfono:' : 'WhatsApp:', 76, yi - 1);
+    doc.fillColor('#111'); T(tel || wa, 76, yi + 11);
+    if (tel && wa && !mismo) { doc.fillColor(TITULO); T('WhatsApp: ', 76, yi + 23); doc.fillColor('#111'); T(wa, 76 + doc.widthOfString('WhatsApp: '), yi + 23); }
+    yi += tel && wa && !mismo ? 46 : 34;
+  }
   if (cfg.negocio_direccion) { iconoRecibo(doc, 56, yi + 7, 'dir'); doc.fillColor('#111').font('Helvetica-Bold').fontSize(9); doc.text(cfg.negocio_direccion, 76, yi, { width: 190, height: 26, ellipsis: true }); }
   const tot = (etq, val, y, o = {}) => { doc.fillColor('#111').font('Helvetica').fontSize(10.5); T(etq, 340, y, { width: 110, align: 'right' }); doc.font(o.neg ? 'Helvetica-Bold' : 'Helvetica').fillColor(o.color || '#111'); T(val, 455, y, { width: 100, align: 'right' }); };
   tot('Total:', dinero(neto, e.moneda), yc); tot('Pagado:', dinero(pagado, e.moneda), yc + 22);
