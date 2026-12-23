@@ -331,7 +331,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('GET', `/api/expedientes/${exC}/pagos-proveedor`);
   ok(r.j.pagos.some(x => x.proveedor === 'Hotel Escrito Luna'), 'el pago muestra el nombre escrito');
   r = await api('GET', '/api/pagos-proveedor?q=' + encodeURIComponent('Escrito Luna'));
-  ok(r.s === 200 && r.j.length === 1, 'la lista general encuentra pagos por el nombre escrito');
+  ok(r.s === 200 && r.j.length >= 1 && r.j.every(x => x.proveedor === 'Hotel Escrito Luna'), 'la lista general encuentra pagos por el nombre escrito');
 
   console.log(`\n${n - fallos}/${n} pruebas correctas`);
   process.exit(fallos ? 1 : 0);
