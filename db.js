@@ -172,6 +172,7 @@ CREATE TABLE IF NOT EXISTS pagos (
 ALTER TABLE pagos ADD COLUMN IF NOT EXISTS archivo_id INTEGER REFERENCES archivos(id);
 -- El hotel (u otro proveedor del servicio) se escribe al armar el expediente: solo el nombre, sin registrarlo antes.
 ALTER TABLE servicios ADD COLUMN IF NOT EXISTS proveedor_nombre TEXT;
+ALTER TABLE servicios ADD COLUMN IF NOT EXISTS descuento NUMERIC(12,2) NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_pagos_exp ON pagos(expediente_id);
 
 -- Pagos que Viajestic hace a operadores y proveedores (el costo del viaje), con su comprobante.

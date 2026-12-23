@@ -191,6 +191,11 @@ function mount(app, { auth, soloAdmin }) {
       precio = Math.round(precioUnit * pax * 100) / 100;
     }
     if (!(precio >= 0)) return { error: 'Captura un precio válido' };
+    // Descuento: baja lo que paga el cliente, pero NO el costo del proveedor (lo absorbe la comisión).
+    // Aquí `precio` es el precio de lista; el que se guarda es el precio al cliente ya con el descuento.
+    const desc = b.descuento === undefined || b.descuento === '' || b.descuento === null ? 0 : Number(b.descuento);
+    if (!(desc >= 0)) return { error: 'El descuento no es válido' };
+    if (desc > precio) return { error: 'El descuento no puede ser mayor al precio' };
     if (!txt(b.descripcion)) return { error: 'Describe el servicio' };
     const nombreProv = txt(b.proveedor_nombre);
     if (nombreProv && nombreProv.length > 120) return { error: 'El nombre del hotel o proveedor es muy largo' };
@@ -209,7 +214,7 @@ function mount(app, { auth, soloAdmin }) {
     }
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes, nombreProv] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio - desc), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes, nombreProv, r2(desc)] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
@@ -219,8 +224,8 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes, proveedor_nombre)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes, proveedor_nombre, descuento)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -238,7 +243,7 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13, proveedor_nombre=$14 WHERE id=$15`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13, proveedor_nombre=$14, descuento=$15 WHERE id=$16`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);

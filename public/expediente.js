@@ -98,7 +98,7 @@
         ${e.cupon ? `<span class="badge ok">Cupón ${esc(e.cupon.codigo)}</span> <button class="btn sm" id="qcup">Quitar cupón</button>` : (!cancelado ? `<button class="btn sm" id="acup">Aplicar cupón</button>` : '')}
         ${!cancelado ? `<button class="btn primary sm" id="aserv">+ Servicio</button>` : ''}</div></div>
         ${e.servicios.length ? `<div class="tbl-wrap"><table><tr><th>Tipo</th><th>Descripción</th><th>Operador</th><th>Proveedor / hotel</th><th>Fechas</th><th>Confirmación</th><th class="right">Precio</th>${admin ? '<th class="right">Costo</th>' : ''}<th></th></tr>
-        ${e.servicios.map((s, i) => `<tr><td>${esc(s.tipo)}</td><td>${esc(s.descripcion)}${s.pax ? `<div class="small muted">${s.pax} pax × ${dinero(s.precio_unitario, e.moneda)}${s.bebes ? ' · ' + s.bebes + ' bebé(s) en piernas' : ''}</div>` : ''}</td><td>${esc(s.operador || '—')}</td><td>${esc(s.proveedor || '—')}</td><td class="small">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : '—'}</td><td>${esc(s.confirmacion_proveedor || '—')}</td><td class="right">${dinero(s.precio, e.moneda)}</td>${admin ? `<td class="right muted">${dinero(s.costo, e.moneda)}</td>` : ''}<td class="acciones">${!cancelado ? `<button class="btn sm" data-es="${i}">Editar</button><button class="btn sm danger" data-ds="${s.id}">✕</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Agrega los servicios del viaje (hotel, vuelo, traslados…). El total se calcula solo.</p>'}</div>
+        ${e.servicios.map((s, i) => `<tr><td>${esc(s.tipo)}</td><td>${esc(s.descripcion)}${s.pax ? `<div class="small muted">${s.pax} pax × ${dinero(s.precio_unitario, e.moneda)}${s.bebes ? ' · ' + s.bebes + ' bebé(s) en piernas' : ''}</div>` : ''}</td><td>${esc(s.operador || '—')}</td><td>${esc(s.proveedor || '—')}</td><td class="small">${s.fecha_inicio ? fecha(s.fecha_inicio) + (s.fecha_fin ? ' – ' + fecha(s.fecha_fin) : '') : '—'}</td><td>${esc(s.confirmacion_proveedor || '—')}</td><td class="right">${dinero(s.precio, e.moneda)}${Number(s.descuento) > 0 ? `<div class="small muted">desc. ${dinero(s.descuento, e.moneda)}</div>` : ''}</td>${admin ? `<td class="right muted">${dinero(s.costo, e.moneda)}</td>` : ''}<td class="acciones">${!cancelado ? `<button class="btn sm" data-es="${i}">Editar</button><button class="btn sm danger" data-ds="${s.id}">✕</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Agrega los servicios del viaje (hotel, vuelo, traslados…). El total se calcula solo.</p>'}</div>
 
       <div class="card"><div class="card-h"><h2>Pasajeros</h2><button class="btn sm" id="apas">+ Pasajero</button></div>
         ${e.pasajeros.length ? `<table><tr><th>Nombre</th><th>Nacimiento</th><th>Documento</th><th></th></tr>${e.pasajeros.map((p, i) => `<tr><td>${esc(p.nombre)} ${p.es_titular ? badge('ok', 'Titular') : ''}</td><td>${fecha(p.fecha_nacimiento)}</td><td>${esc(p.documento || '—')}</td><td class="acciones"><button class="btn sm" data-ep="${i}">Editar</button><button class="btn sm danger" data-dp="${p.id}">✕</button></td></tr>`).join('')}</table>` : '<p class="vacio">Sin pasajeros. El cliente también puede capturarlos desde su enlace.</p>'}</div>
@@ -139,18 +139,18 @@
     // -- servicios
     const formServicio = async (s) => { const provs = await opProv();
       const pctDef = admin ? (Number((await api('GET', '/api/configuracion')).comision_default) || 16) : 16;
-      const pctIni = s ? (s.comision_pct != null ? s.comision_pct : (s.precio > 0 && s.costo != null ? Math.round((1 - s.costo / s.precio) * 10000) / 100 : pctDef)) : pctDef;
+      const pctIni = s ? (s.comision_pct != null ? s.comision_pct : ((Number(s.precio) + Number(s.descuento || 0)) > 0 && s.costo != null ? Math.round((1 - s.costo / (Number(s.precio) + Number(s.descuento || 0))) * 10000) / 100 : pctDef)) : pctDef;
       const esCharter = s && s.tipo === 'charter';
-      const valores = s ? { ...s, proveedor_nombre: s.proveedor || '', comision_pct: pctIni, pax: s.pax ?? (esCharter ? 1 : ''), precio_unitario: s.precio_unitario ?? (esCharter ? s.precio : ''), con_bebe: s.bebes > 0, bebes: s.bebes || 1 }
+      const valores = s ? { ...s, precio: Math.round((Number(s.precio) + Number(s.descuento || 0)) * 100) / 100, descuento: Number(s.descuento) > 0 ? s.descuento : '', proveedor_nombre: s.proveedor || '', comision_pct: pctIni, pax: s.pax ?? (esCharter ? 1 : ''), precio_unitario: s.precio_unitario ?? (esCharter ? s.precio : ''), con_bebe: s.bebes > 0, bebes: s.bebes || 1 }
         : { tipo: 'hotel', comision_pct: pctDef, bebes: 1 };
       const m = formulario({ titulo: s ? 'Editar servicio' : 'Nuevo servicio', ancho: true, valores,
         campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'operador_id', l: 'Operador (quien nos vende el viaje)', t: 'select', opts: provs.operadores }, { n: 'proveedor_nombre', l: 'Hotel o proveedor (escribe el nombre)', list: 'dlNombres', ph: 'Ej. Sheraton Buganvilias' }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
           { n: 'fecha_inicio', l: 'Inicio', t: 'date', dos: 1 }, { n: 'fecha_fin', l: 'Fin', t: 'date' }, { n: 'confirmacion_proveedor', l: 'Clave de confirmación del proveedor' },
           { n: 'precio_unitario', l: 'Precio por pax', t: 'number', step: '0.01', dos: 1 }, { n: 'pax', l: 'Número de pax (asientos)', t: 'number' },
           { n: 'con_bebe', l: 'Viaja bebé en piernas (no ocupa asiento ni suma al total)', t: 'checkbox' }, { n: 'bebes', l: 'Cantidad de bebés en piernas', t: 'number' },
-          { n: 'precio', l: 'Precio al cliente', t: 'number', step: '0.01', req: 1, dos: admin }, ...(admin ? [{ n: 'comision_pct', l: 'Comisión %', t: 'number', step: '0.01' }, { n: 'costo', l: 'Costo (se calcula con la comisión)', t: 'number', step: '0.01' }] : [])],
+          { n: 'precio', l: 'Precio de lista', t: 'number', step: '0.01', req: 1, dos: 1 }, { n: 'descuento', l: 'Descuento al cliente (no cambia lo que se paga al proveedor)', t: 'number', step: '0.01' }, { n: 'precio_cli', l: 'Precio final al cliente', t: 'number', step: '0.01', dos: admin }, ...(admin ? [{ n: 'comision_pct', l: 'Comisión %', t: 'number', step: '0.01' }, { n: 'costo', l: 'Costo (se calcula con la comisión)', t: 'number', step: '0.01' }] : [])],
         extraFin: `<datalist id="dlNombres">${provs.nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`,
-        alEnviar: (d) => { d.bebes = d.con_bebe ? (d.bebes || 1) : 0; delete d.con_bebe; delete d.proveedor_id; },
+        alEnviar: (d) => { d.bebes = d.con_bebe ? (d.bebes || 1) : 0; delete d.con_bebe; delete d.proveedor_id; delete d.precio_cli; },
         onSubmit: async (d) => { if (s) await api('PUT', '/api/servicios/' + s.id, d); else await api('POST', `/api/expedientes/${id}/servicios`, d); toast('Servicio guardado'); recargar(); } });
       const f = m.querySelector('form'), E = f.elements;
       const gPax = E.pax.closest('.dos'), gBebe = E.con_bebe.closest('label'), gNum = E.bebes.closest('label');
@@ -159,12 +159,13 @@
         const ch = E.tipo.value === 'charter';
         gPax.style.display = ch ? '' : 'none'; gBebe.style.display = ch ? '' : 'none'; gNum.style.display = ch && E.con_bebe.checked ? '' : 'none';
         gris(E.precio, ch);
-        if (ch) { const pu = parseFloat(E.precio_unitario.value), px = parseInt(E.pax.value, 10); E.precio.value = pu >= 0 && px >= 1 ? (Math.round(pu * px * 100) / 100).toFixed(2) : ''; E.precio.labels[0].firstChild.textContent = 'Precio total (precio por pax × pax)'; }
-        else E.precio.labels[0].firstChild.textContent = 'Precio al cliente';
+        if (ch) { const pu = parseFloat(E.precio_unitario.value), px = parseInt(E.pax.value, 10); E.precio.value = pu >= 0 && px >= 1 ? (Math.round(pu * px * 100) / 100).toFixed(2) : ''; E.precio.labels[0].firstChild.textContent = 'Precio de lista total (precio por pax × pax)'; }
+        else E.precio.labels[0].firstChild.textContent = 'Precio de lista';
+        { const p0 = parseFloat(E.precio.value), d0 = parseFloat(E.descuento.value) || 0; E.precio_cli.value = p0 >= 0 ? (Math.round((p0 - d0) * 100) / 100).toFixed(2) : ''; }
         if (admin) { const p = parseFloat(E.precio.value), c = parseFloat(E.comision_pct.value); E.costo.value = (p >= 0 && c >= 0 && c < 100) ? (Math.round(p * (1 - c / 100) * 100) / 100).toFixed(2) : ''; }
       };
-      if (admin) gris(E.costo, true);
-      ['tipo', 'precio_unitario', 'pax', 'precio', 'con_bebe'].forEach(n => { E[n].addEventListener('input', calc); E[n].addEventListener('change', calc); });
+      gris(E.precio_cli, true); if (admin) gris(E.costo, true);
+      ['tipo', 'precio_unitario', 'pax', 'precio', 'descuento', 'con_bebe'].forEach(n => { E[n].addEventListener('input', calc); E[n].addEventListener('change', calc); });
       if (admin) E.comision_pct.addEventListener('input', calc);
       calc(); };
     on('#aserv', act(() => formServicio(null)));

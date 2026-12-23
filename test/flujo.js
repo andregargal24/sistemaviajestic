@@ -333,6 +333,23 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('GET', '/api/pagos-proveedor?q=' + encodeURIComponent('Escrito Luna'));
   ok(r.s === 200 && r.j.length >= 1 && r.j.every(x => x.proveedor === 'Hotel Escrito Luna'), 'la lista general encuentra pagos por el nombre escrito');
 
+  console.log('Descuento por servicio (lo absorbe la comisión)');
+  const antes = (await api('GET', `/api/expedientes/${exC}`)).j;
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'hotel', proveedor_nombre: 'Hotel Descuento', descripcion: 'Con descuento', precio: 10000, comision_pct: 16, descuento: 1000 });
+  ok(r.s === 201, 'se crea un servicio con descuento');
+  let d1 = (await api('GET', `/api/expedientes/${exC}`)).j;
+  let sd = d1.servicios.find(x => x.descripcion === 'Con descuento');
+  ok(sd && Number(sd.precio) === 9000 && Number(sd.costo) === 8400 && Number(sd.descuento) === 1000, 'el cliente paga 9,000 y al proveedor se le siguen pagando 8,400');
+  ok(Math.round((d1.resumen.total - antes.resumen.total) * 100) / 100 === 9000, 'el total del expediente sube solo lo que paga el cliente');
+  ok(Math.round((d1.ganancia - antes.ganancia) * 100) / 100 === 600, 'la ganancia baja de 1,600 a 600: el descuento sale de la comisión');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'hotel', descripcion: 'Descuento excesivo', precio: 500, descuento: 600 });
+  ok(r.s === 400, 'un descuento mayor al precio se rechaza');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'hotel', descripcion: 'Descuento negativo', precio: 500, descuento: -5 });
+  ok(r.s === 400, 'un descuento negativo se rechaza');
+  r = await api('PUT', `/api/servicios/${sd.id}`, { tipo: 'hotel', proveedor_nombre: 'Hotel Descuento', descripcion: 'Con descuento', precio: 10000, descuento: 0 }, ag);
+  sd = (await api('GET', `/api/expedientes/${exC}`, null, ag)).j.servicios.find(x => x.descripcion === 'Con descuento');
+  ok(r.s === 200 && Number(sd.precio) === 10000 && sd.costo === undefined, 'quitar el descuento regresa el precio de lista (el agente no ve el costo)');
+
   console.log(`\n${n - fallos}/${n} pruebas correctas`);
   process.exit(fallos ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

@@ -3,7 +3,7 @@
 Node.js + Express 5 + PostgreSQL, panel en JavaScript plano (sin build). Misma fórmula que Wonder Toys: un solo servicio en Railway, las tablas se crean solas al arrancar y los archivos (PDF) viven dentro de la base.
 
 ## Qué incluye
-- **Clientes, operadores, expedientes** con servicios, pasajeros y cupón de descuento. El **hotel o proveedor del servicio no se registra antes**: se escribe su nombre al armar el expediente (el campo sugiere los nombres ya usados). Solo los operadores se dan de alta en Proveedores. El total se calcula con los servicios; el saldo sale siempre del libro de pagos.
+- **Clientes, operadores, expedientes** con servicios, pasajeros y cupón de descuento. El **hotel o proveedor del servicio no se registra antes**: se escribe su nombre al armar el expediente (el campo sugiere los nombres ya usados). Solo los operadores se dan de alta en Proveedores. Cada servicio admite un **descuento**: baja lo que paga el cliente pero no el costo al proveedor (se calcula sobre el precio de lista), así que lo absorbe la comisión. El total se calcula con los servicios; el saldo sale siempre del libro de pagos.
 - **Pagos con recibo PDF** (folio `REC-AAAA-0001`). El tipo (anticipo / abono / liquidación) se deduce solo. No se aceptan pagos mayores al saldo. Solo el administrador anula (queda marcado en el recibo y en la bitácora).
 - **Contrato, voucher y cupón de servicio** en PDF, con versiones. Cláusulas editables en *Configuración*.
 - **Comprobante en cada pago**: al registrar un pago se puede adjuntar la foto o el PDF de la transferencia, del efectivo entregado o del recibo (JPG, PNG, WEBP o PDF, máx. 5 MB; la foto del celular se reduce sola). También se adjunta o se ve después desde la tabla de pagos.
