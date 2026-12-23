@@ -73,7 +73,8 @@
     const opProv = async () => {
       const todos = (await api('GET', '/api/proveedores')).filter(p => p.activo);
       return { operadores: [['', '— Sin operador —'], ...todos.filter(p => p.tipo === 'operador').map(p => [p.id, p.nombre])],
-        proveedores: [['', '— Sin proveedor —'], ...todos.filter(p => p.tipo !== 'operador').map(p => [p.id, p.nombre + (p.tipo === 'hotel' ? ' (hotel)' : '')])] };
+        todos,
+        nombres: await api('GET', '/api/servicios/nombres').catch(() => []) };
     };
 
     el.innerHTML = `
@@ -140,15 +141,16 @@
       const pctDef = admin ? (Number((await api('GET', '/api/configuracion')).comision_default) || 16) : 16;
       const pctIni = s ? (s.comision_pct != null ? s.comision_pct : (s.precio > 0 && s.costo != null ? Math.round((1 - s.costo / s.precio) * 10000) / 100 : pctDef)) : pctDef;
       const esCharter = s && s.tipo === 'charter';
-      const valores = s ? { ...s, comision_pct: pctIni, pax: s.pax ?? (esCharter ? 1 : ''), precio_unitario: s.precio_unitario ?? (esCharter ? s.precio : ''), con_bebe: s.bebes > 0, bebes: s.bebes || 1 }
+      const valores = s ? { ...s, proveedor_nombre: s.proveedor || '', comision_pct: pctIni, pax: s.pax ?? (esCharter ? 1 : ''), precio_unitario: s.precio_unitario ?? (esCharter ? s.precio : ''), con_bebe: s.bebes > 0, bebes: s.bebes || 1 }
         : { tipo: 'hotel', comision_pct: pctDef, bebes: 1 };
       const m = formulario({ titulo: s ? 'Editar servicio' : 'Nuevo servicio', ancho: true, valores,
-        campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'operador_id', l: 'Operador (quien nos vende el viaje)', t: 'select', opts: provs.operadores }, { n: 'proveedor_id', l: 'Proveedor / hotel', t: 'select', opts: provs.proveedores }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
+        campos: [{ n: 'tipo', l: 'Tipo', t: 'select', opts: window.TIPOS_SERVICIO, dos: 1 }, { n: 'operador_id', l: 'Operador (quien nos vende el viaje)', t: 'select', opts: provs.operadores }, { n: 'proveedor_nombre', l: 'Hotel o proveedor (escribe el nombre)', list: 'dlNombres', ph: 'Ej. Sheraton Buganvilias' }, { n: 'descripcion', l: 'Descripción', req: 1, ph: 'Hotel 5 noches todo incluido' },
           { n: 'fecha_inicio', l: 'Inicio', t: 'date', dos: 1 }, { n: 'fecha_fin', l: 'Fin', t: 'date' }, { n: 'confirmacion_proveedor', l: 'Clave de confirmación del proveedor' },
           { n: 'precio_unitario', l: 'Precio por pax', t: 'number', step: '0.01', dos: 1 }, { n: 'pax', l: 'Número de pax (asientos)', t: 'number' },
           { n: 'con_bebe', l: 'Viaja bebé en piernas (no ocupa asiento ni suma al total)', t: 'checkbox' }, { n: 'bebes', l: 'Cantidad de bebés en piernas', t: 'number' },
           { n: 'precio', l: 'Precio al cliente', t: 'number', step: '0.01', req: 1, dos: admin }, ...(admin ? [{ n: 'comision_pct', l: 'Comisión %', t: 'number', step: '0.01' }, { n: 'costo', l: 'Costo (se calcula con la comisión)', t: 'number', step: '0.01' }] : [])],
-        alEnviar: (d) => { d.bebes = d.con_bebe ? (d.bebes || 1) : 0; delete d.con_bebe; },
+        extraFin: `<datalist id="dlNombres">${provs.nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`,
+        alEnviar: (d) => { d.bebes = d.con_bebe ? (d.bebes || 1) : 0; delete d.con_bebe; delete d.proveedor_id; },
         onSubmit: async (d) => { if (s) await api('PUT', '/api/servicios/' + s.id, d); else await api('POST', `/api/expedientes/${id}/servicios`, d); toast('Servicio guardado'); recargar(); } });
       const f = m.querySelector('form'), E = f.elements;
       const gPax = E.pax.closest('.dos'), gBebe = E.con_bebe.closest('label'), gNum = E.bebes.closest('label');
@@ -236,25 +238,28 @@
       cargarProv.resumen = rs;
     };
     const formPagoProv = async (pre) => {
-      const provs = (await api('GET', '/api/proveedores')).filter(p => p.activo);
+      const provs = (await api('GET', '/api/proveedores')).filter(p => p.activo), nombres = await api('GET', '/api/servicios/nombres').catch(() => []);
       const rs = cargarProv.resumen || { servicios: [] };
-      const provDe = (sid) => { const sv = e.servicios.find(x => String(x.id) === String(sid)); return sv ? (sv.operador_id || sv.proveedor_id || '') : ''; };
+      const provDe = (sid) => { const sv = e.servicios.find(x => String(x.id) === String(sid)); return sv ? { id: sv.operador_id || sv.proveedor_id || '', nombre: sv.operador_id || sv.proveedor_id ? '' : (sv.proveedor || '') } : { id: '', nombre: '' }; };
       const porPagar = (sid) => { const s = rs.servicios.find(x => String(x.id) === String(sid)); return s ? s.por_pagar : null; };
       const m = formulario({ titulo: 'Pago a operador / proveedor', ok: 'Registrar pago', valores: { fecha: hoyISO(), metodo: 'transferencia', ...pre },
         extra: `<p class="small muted" style="margin:0">Por pagar de todo el expediente: <b>${dinero(rs.por_pagar || 0, e.moneda)}</b> (costo = precio − comisión).</p>`,
         campos: [{ n: 'servicio_id', l: 'Servicio', t: 'select', opts: [['', '— Todo el expediente —'], ...e.servicios.map(s => [s.id, s.descripcion])] },
-          { n: 'proveedor_id', l: 'Se paga a', t: 'select', opts: [['', '— Elige —'], ...provs.map(p => [p.id, p.nombre + (p.tipo === 'operador' ? ' (operador)' : '')])], req: 1 },
+          { n: 'proveedor_id', l: 'Se paga a (operador o proveedor registrado)', t: 'select', opts: [['', '— Otro: escribir el nombre abajo —'], ...provs.map(p => [p.id, p.nombre + (p.tipo === 'operador' ? ' (operador)' : '')])] },
+          { n: 'beneficiario', l: 'O escribe el nombre (por ejemplo el hotel)', list: 'dlNombresPago' },
           { n: 'monto', l: 'Monto', t: 'number', step: '0.01', req: 1, dos: 1 }, { n: 'fecha', l: 'Fecha del pago', t: 'date', req: 1 },
           { n: 'metodo', l: 'Método', t: 'select', opts: METODOS, dos: 1 }, { n: 'referencia', l: 'Referencia / folio (no se pide en efectivo)' }, { n: 'nota', l: 'Nota (opcional)' }],
-        extraFin: campoArchivo('Comprobante: foto o PDF de la transferencia, del efectivo o del recibo (opcional)'),
+        extraFin: `<datalist id="dlNombresPago">${nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` + campoArchivo('Comprobante: foto o PDF de la transferencia, del efectivo o del recibo (opcional)'),
         onSubmit: async (d) => { const comprobante = await leerAdjuntoForm(m.querySelector('form'));
+          if (d.proveedor_id) d.beneficiario = '';
           await api('POST', `/api/expedientes/${id}/pagos-proveedor`, { ...d, comprobante, limite_id: pre.limite_id, marcar_limite: !!pre.limite_id }); toast('Pago a proveedor registrado'); recargar(); } });
       const F = m.querySelector('form').elements; let auto = !pre.monto;
       F.monto.addEventListener('input', () => { auto = false; });
-      F.servicio_id.addEventListener('change', () => { const p = provDe(F.servicio_id.value); if (p) F.proveedor_id.value = p; const v = porPagar(F.servicio_id.value); if (auto && v !== null) F.monto.value = v.toFixed(2); });
+      F.servicio_id.addEventListener('change', () => { const p = provDe(F.servicio_id.value); if (p.id || p.nombre) { F.proveedor_id.value = p.id; F.beneficiario.value = p.nombre; } const v = porPagar(F.servicio_id.value); if (auto && v !== null) F.monto.value = v.toFixed(2); });
     };
     todos('data-pl', act(async (lid) => { const l = e.limites.find(x => String(x.id) === String(lid)), sv = e.servicios.find(x => String(x.id) === String(l.servicio_id));
-      await cargarProv(); await formPagoProv({ limite_id: l.id, servicio_id: l.servicio_id || '', proveedor_id: sv ? (sv.operador_id || sv.proveedor_id || '') : '', monto: l.monto }); }));
+      await cargarProv(); const dest = sv && (sv.operador_id || sv.proveedor_id) ? { proveedor_id: sv.operador_id || sv.proveedor_id } : { beneficiario: sv ? sv.proveedor || '' : '' };
+      await formPagoProv({ limite_id: l.id, servicio_id: l.servicio_id || '', ...dest, monto: l.monto }); }));
     if (admin) cargarProv().catch(falla);
 
     // -- documentos

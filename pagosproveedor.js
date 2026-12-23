@@ -26,8 +26,8 @@ function mount(app, { auth, soloAdmin }) {
     const e = await db.get('SELECT id FROM expedientes WHERE id = $1', [req.params.id]);
     if (!e) return res.status(404).json({ error: 'Expediente no encontrado' });
     const pagos = await db.all(
-      `SELECT pp.*, pr.nombre proveedor, pr.tipo proveedor_tipo, s.descripcion servicio, u.nombre registro
-         FROM pagos_proveedor pp JOIN proveedores pr ON pr.id = pp.proveedor_id
+      `SELECT pp.*, COALESCE(pr.nombre, pp.beneficiario) proveedor, pr.tipo proveedor_tipo, s.descripcion servicio, u.nombre registro
+         FROM pagos_proveedor pp LEFT JOIN proveedores pr ON pr.id = pp.proveedor_id
          LEFT JOIN servicios s ON s.id = pp.servicio_id LEFT JOIN usuarios u ON u.id = pp.registrado_por
         WHERE pp.expediente_id = $1 ORDER BY pp.id`, [e.id]);
     res.json({ pagos, resumen: await resumenProveedor(e.id) });
@@ -48,7 +48,11 @@ function mount(app, { auth, soloAdmin }) {
       const out = await db.tx(async () => {
         const e = await db.get('SELECT * FROM expedientes WHERE id = $1 FOR UPDATE', [req.params.id]);
         if (!e) falla('Expediente no encontrado');
-        if (!(await db.get('SELECT 1 FROM proveedores WHERE id = $1', [b.proveedor_id]))) falla('Elige el operador o proveedor al que se paga');
+        let prov = null;
+        if (b.proveedor_id) { prov = await db.get('SELECT nombre FROM proveedores WHERE id = $1', [b.proveedor_id]); if (!prov) falla('El operador o proveedor no existe'); }
+        const benef = txt(b.beneficiario);
+        if (!prov && !benef) falla('Elige o escribe a quién se paga');
+        if (benef && benef.length > 120) falla('El nombre de quien recibe el pago es muy largo');
         let servicio = null, limite = null;
         if (b.servicio_id) {
           servicio = await db.get('SELECT * FROM servicios WHERE id = $1 AND expediente_id = $2', [b.servicio_id, e.id]);
@@ -67,13 +71,12 @@ function mount(app, { auth, soloAdmin }) {
 
         const archivoId = adjunto ? await guardarArchivo(`pago-proveedor-${e.folio}-${Date.now()}.${adjunto.ext}`, adjunto.mime, adjunto.buf) : null;
         const ins = await db.run(
-          `INSERT INTO pagos_proveedor (expediente_id, proveedor_id, servicio_id, limite_id, monto, metodo, referencia, fecha, nota, archivo_id, registrado_por)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-          [e.id, Number(b.proveedor_id), servicio ? servicio.id : null, limite ? limite.id : null, monto, b.metodo, txt(b.referencia), fecha, txt(b.nota), archivoId, req.user.id]);
+          `INSERT INTO pagos_proveedor (expediente_id, proveedor_id, beneficiario, servicio_id, limite_id, monto, metodo, referencia, fecha, nota, archivo_id, registrado_por)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [e.id, prov ? Number(b.proveedor_id) : null, prov ? null : benef, servicio ? servicio.id : null, limite ? limite.id : null, monto, b.metodo, txt(b.referencia), fecha, txt(b.nota), archivoId, req.user.id]);
         if (limite && b.marcar_limite && limite.estado === 'pendiente')
           await db.run(`UPDATE limites SET estado='pagado', pagado_en=now(), pagado_por=$1, referencia_pago=$2 WHERE id=$3`, [req.user.id, txt(b.referencia), limite.id]);
-        const prov = await db.get('SELECT nombre FROM proveedores WHERE id = $1', [b.proveedor_id]);
-        await audit(req.user, 'pago', 'expediente', e.id, `${e.folio}: pago a ${prov.nombre} $${monto.toFixed(2)} (${b.metodo})`);
+        await audit(req.user, 'pago', 'expediente', e.id, `${e.folio}: pago a ${prov ? prov.nombre : benef} $${monto.toFixed(2)} (${b.metodo})`);
         return { id: ins.id };
       });
       res.status(201).json({ ...out, resumen: await resumenProveedor(Number(req.params.id)) });
@@ -122,12 +125,12 @@ function mount(app, { auth, soloAdmin }) {
     if (desde) add('pp.fecha >= ?', desde);
     if (hasta) add('pp.fecha <= ?', hasta);
     if (proveedor_id) add('pp.proveedor_id = ?', Number(proveedor_id));
-    if (q) add('(e.folio ILIKE ? OR c.nombre ILIKE ? OR pr.nombre ILIKE ? OR pp.referencia ILIKE ?)', `%${q}%`);
+    if (q) add('(e.folio ILIKE ? OR c.nombre ILIKE ? OR pr.nombre ILIKE ? OR pp.beneficiario ILIKE ? OR pp.referencia ILIKE ?)', `%${q}%`);
     res.json(await db.all(
       `SELECT pp.id, pp.monto, pp.metodo, pp.referencia, pp.fecha, pp.anulado, (pp.archivo_id IS NOT NULL) tiene_comprobante,
-              e.id expediente_id, e.folio, e.moneda, c.nombre cliente, pr.nombre proveedor, s.descripcion servicio
+              e.id expediente_id, e.folio, e.moneda, c.nombre cliente, COALESCE(pr.nombre, pp.beneficiario) proveedor, s.descripcion servicio
          FROM pagos_proveedor pp JOIN expedientes e ON e.id = pp.expediente_id JOIN clientes c ON c.id = e.cliente_id
-         JOIN proveedores pr ON pr.id = pp.proveedor_id LEFT JOIN servicios s ON s.id = pp.servicio_id
+         LEFT JOIN proveedores pr ON pr.id = pp.proveedor_id LEFT JOIN servicios s ON s.id = pp.servicio_id
          ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY pp.id DESC LIMIT 500`, p));
   });
 }

@@ -312,6 +312,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   r = await api('GET', '/api/respaldo');
   ok(r.s === 200 && Array.isArray(r.j.pagos_proveedor) && r.j.pagos_proveedor.length >= 2, 'el respaldo incluye los pagos a proveedor');
 
+  console.log('Hotel escrito al armar el expediente (sin registrarlo)');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'hotel', proveedor_nombre: '  Hotel Escrito Sol  ', descripcion: 'Hotel escrito a mano', precio: 2000, comision_pct: 16 }, ag);
+  ok(r.s === 201, 'el agente agrega un servicio escribiendo solo el nombre del hotel');
+  let gs = (await api('GET', `/api/expedientes/${exC}`, null, ag)).j.servicios.find(x => x.descripcion === 'Hotel escrito a mano');
+  ok(gs && gs.proveedor === 'Hotel Escrito Sol' && gs.proveedor_id === null, 'el nombre se guarda limpio y sin ligar al catálogo');
+  r = await api('PUT', `/api/servicios/${gs.id}`, { tipo: 'hotel', proveedor_nombre: 'Hotel Escrito Luna', descripcion: 'Hotel escrito a mano', precio: 2000 }, ag);
+  gs = (await api('GET', `/api/expedientes/${exC}`, null, ag)).j.servicios.find(x => x.descripcion === 'Hotel escrito a mano');
+  ok(r.s === 200 && gs.proveedor === 'Hotel Escrito Luna', 'el nombre del hotel se puede corregir');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'hotel', proveedor_nombre: 'x'.repeat(130), descripcion: 'Nombre largo', precio: 100 }, ag);
+  ok(r.s === 400, 'nombre de hotel demasiado largo se rechaza');
+  r = await api('GET', '/api/servicios/nombres', null, ag);
+  ok(r.s === 200 && r.j.includes('Hotel Escrito Luna'), 'los nombres escritos se sugieren en los siguientes expedientes');
+  r = await api('POST', `/api/expedientes/${exC}/pagos-proveedor`, { servicio_id: gs.id, monto: 100, metodo: 'efectivo' });
+  ok(r.s === 400, 'sin operador ni nombre no se registra el pago');
+  r = await api('POST', `/api/expedientes/${exC}/pagos-proveedor`, { servicio_id: gs.id, beneficiario: 'Hotel Escrito Luna', monto: 1680, metodo: 'efectivo' });
+  ok(r.s === 201 && r.j.resumen.servicios.find(x => x.id === gs.id).por_pagar === 0, 'pago al hotel escrito a mano (sin catálogo)');
+  r = await api('GET', `/api/expedientes/${exC}/pagos-proveedor`);
+  ok(r.j.pagos.some(x => x.proveedor === 'Hotel Escrito Luna'), 'el pago muestra el nombre escrito');
+  r = await api('GET', '/api/pagos-proveedor?q=' + encodeURIComponent('Escrito Luna'));
+  ok(r.s === 200 && r.j.length === 1, 'la lista general encuentra pagos por el nombre escrito');
+
   console.log(`\n${n - fallos}/${n} pruebas correctas`);
   process.exit(fallos ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

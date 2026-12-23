@@ -170,6 +170,8 @@ CREATE TABLE IF NOT EXISTS pagos (
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE pagos ADD COLUMN IF NOT EXISTS archivo_id INTEGER REFERENCES archivos(id);
+-- El hotel (u otro proveedor del servicio) se escribe al armar el expediente: solo el nombre, sin registrarlo antes.
+ALTER TABLE servicios ADD COLUMN IF NOT EXISTS proveedor_nombre TEXT;
 CREATE INDEX IF NOT EXISTS idx_pagos_exp ON pagos(expediente_id);
 
 -- Pagos que Viajestic hace a operadores y proveedores (el costo del viaje), con su comprobante.
@@ -191,6 +193,8 @@ CREATE TABLE IF NOT EXISTS pagos_proveedor (
   registrado_por INTEGER REFERENCES usuarios(id),
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE pagos_proveedor ADD COLUMN IF NOT EXISTS beneficiario TEXT;
+ALTER TABLE pagos_proveedor ALTER COLUMN proveedor_id DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_pagprov_exp ON pagos_proveedor(expediente_id);
 
 -- Time limits: fechas límite de pago a proveedores y de cobro al cliente.

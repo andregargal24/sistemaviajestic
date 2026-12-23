@@ -135,7 +135,7 @@ async function reciboPDF(pagoId) {
   const pagos = await db.all('SELECT id, fecha, tipo, metodo, referencia, monto FROM pagos WHERE expediente_id = $1 AND (id = $2 OR NOT anulado) AND id <= $2 ORDER BY id', [e.id, p.id]);
   const pagado = r2(pagos.filter(x => x.id === p.id ? !p.anulado : true).reduce((t, x) => t + Number(x.monto), 0));
   const saldo = Math.max(0, r2(neto - pagado));
-  const servicios = await db.all(`SELECT s.tipo, pr.nombre proveedor FROM servicios s LEFT JOIN proveedores pr ON pr.id = s.proveedor_id WHERE s.expediente_id = $1 ORDER BY s.id`, [e.id]);
+  const servicios = await db.all(`SELECT s.tipo, COALESCE(NULLIF(s.proveedor_nombre, ''), pr.nombre) proveedor FROM servicios s LEFT JOIN proveedores pr ON pr.id = s.proveedor_id WHERE s.expediente_id = $1 ORDER BY s.id`, [e.id]);
   const limite = saldo > 0.005 ? await db.get(`SELECT MAX(fecha_limite) f FROM limites WHERE expediente_id = $1 AND tipo = 'cobro_cliente' AND estado <> 'cancelado'`, [e.id]) : null;
 
   const doc = crearDoc({ size: 'A4', margin: 0 });
@@ -244,7 +244,7 @@ async function reciboPDF(pagoId) {
 async function datosExpediente(id) {
   const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [id]);
   const c = await db.get('SELECT * FROM clientes WHERE id = $1', [e.cliente_id]);
-  const servicios = await db.all(`SELECT s.*, p.nombre proveedor FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [id]);
+  const servicios = await db.all(`SELECT s.*, COALESCE(NULLIF(s.proveedor_nombre, ''), p.nombre) proveedor FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [id]);
   const pasajeros = await db.all('SELECT * FROM pasajeros WHERE expediente_id = $1 ORDER BY es_titular DESC, id', [id]);
   return { e, c, servicios, pasajeros, cfg: await config() };
 }

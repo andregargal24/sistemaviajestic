@@ -90,7 +90,7 @@ function mount(app, { auth, soloAdmin }) {
     const admin = esAdmin(req);
     const cliente = await db.get('SELECT id, nombre, email, telefono, rfc FROM clientes WHERE id = $1', [e.cliente_id]);
     const servicios = await db.all(
-      `SELECT s.*, p.nombre proveedor, op.nombre operador FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
+      `SELECT s.*, COALESCE(NULLIF(s.proveedor_nombre, ''), p.nombre) proveedor, op.nombre operador FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
        LEFT JOIN proveedores op ON op.id = s.operador_id
        WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [e.id]);
     if (!admin) servicios.forEach(s => { delete s.costo; });
@@ -171,6 +171,12 @@ function mount(app, { auth, soloAdmin }) {
   });
 
   // ----- Servicios -----
+  // Nombres de hoteles y proveedores ya escritos en otros expedientes (para sugerirlos al capturar)
+  app.get('/api/servicios/nombres', auth, async (req, res) => {
+    res.json((await db.all(`SELECT DISTINCT nombre FROM (
+        SELECT proveedor_nombre nombre FROM servicios WHERE COALESCE(proveedor_nombre, '') <> ''
+        UNION SELECT nombre FROM proveedores WHERE tipo <> 'operador' AND activo) t ORDER BY nombre LIMIT 500`)).map(r => r.nombre));
+  });
   const pctDefecto = async () => { const n = Number((await config()).comision_default); return n >= 0 && n < 100 ? n : 16; };
   const leerServicio = (b, admin, previo, pctDefault = 16) => {
     // Charter: el precio es por pax y el total sale de precio × número de pax. Los bebés en piernas no ocupan asiento ni suman al total.
@@ -186,6 +192,8 @@ function mount(app, { auth, soloAdmin }) {
     }
     if (!(precio >= 0)) return { error: 'Captura un precio válido' };
     if (!txt(b.descripcion)) return { error: 'Describe el servicio' };
+    const nombreProv = txt(b.proveedor_nombre);
+    if (nombreProv && nombreProv.length > 120) return { error: 'El nombre del hotel o proveedor es muy largo' };
     if (b.fecha_inicio && !esFecha(b.fecha_inicio)) return { error: 'Fecha de inicio no válida' };
     if (b.fecha_fin && !esFecha(b.fecha_fin)) return { error: 'Fecha de fin no válida' };
     // El precio se captura a mano; el costo sale de la comisión (la ganancia es esa comisión).
@@ -201,7 +209,7 @@ function mount(app, { auth, soloAdmin }) {
     }
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes, nombreProv] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
@@ -211,8 +219,8 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes, proveedor_nombre)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -230,7 +238,7 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13 WHERE id=$14`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13, proveedor_nombre=$14 WHERE id=$15`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -296,7 +304,7 @@ function mount(app, { auth, soloAdmin }) {
     if (estado !== 'todos') { p.push(estado); w.push(`l.estado = $${p.length}`); }
     if (tipo) { p.push(tipo); w.push(`l.tipo = $${p.length}`); }
     const filas = await db.all(
-      `SELECT l.*, e.folio, e.destino, e.moneda, c.nombre cliente, s.descripcion servicio, pr.nombre proveedor
+      `SELECT l.*, e.folio, e.destino, e.moneda, c.nombre cliente, s.descripcion servicio, COALESCE(NULLIF(s.proveedor_nombre, ''), pr.nombre) proveedor
        FROM limites l JOIN expedientes e ON e.id = l.expediente_id JOIN clientes c ON c.id = e.cliente_id
        LEFT JOIN servicios s ON s.id = l.servicio_id LEFT JOIN proveedores pr ON pr.id = s.proveedor_id
        WHERE e.estado != 'cancelado' ${w.length ? 'AND ' + w.join(' AND ') : ''}

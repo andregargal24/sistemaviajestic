@@ -93,7 +93,7 @@ const Panel = (() => {
     if (c.t === 'select') return `<label>${esc(c.l)}<select name="${c.n}" ${req}>${(c.opts || []).map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
     if (c.t === 'textarea') return `<label>${esc(c.l)}<textarea name="${c.n}" rows="3" ${req}>${esc(val)}</textarea></label>`;
     if (c.t === 'checkbox') return `<label class="chk"><input type="checkbox" name="${c.n}" ${val ? 'checked' : ''}> ${esc(c.l)}</label>`;
-    return `<label>${esc(c.l)}<input name="${c.n}" type="${c.t || 'text'}" value="${esc(val)}" ${c.step ? `step="${c.step}"` : ''} ${c.ph ? `placeholder="${esc(c.ph)}"` : ''} ${req}></label>`;
+    return `<label>${esc(c.l)}<input name="${c.n}" type="${c.t || 'text'}" value="${esc(val)}" ${c.step ? `step="${c.step}"` : ''} ${c.ph ? `placeholder="${esc(c.ph)}"` : ''} ${c.list ? `list="${c.list}" autocomplete="off"` : ''} ${req}></label>`;
   }
   // formulario en ventana. campos: [{n,l,t,v,opts,req}] ; los pares de campos con `dos:true` van en la misma fila
   function formulario({ titulo, campos, valores = {}, ok = 'Guardar', onSubmit, extra = '', extraFin = '', ancho, alEnviar }) {
