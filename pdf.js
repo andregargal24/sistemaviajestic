@@ -10,7 +10,7 @@ const BOSQUE = '#133429', MAR = '#2a785a', SOL = '#f6a248', GRIS = '#587066', LI
 
 const ETIQUETA_TIPO = { anticipo: 'Anticipo', abono: 'Abono', liquidacion: 'Liquidación' };
 const ETIQUETA_METODO = { transferencia: 'Transferencia', efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', cheque: 'Cheque' };
-const ETIQUETA_SERVICIO = { hotel: 'Hotel', vuelo: 'Vuelo', traslado: 'Traslado', tour: 'Tour', charter: 'Charter', circuito: 'Circuito', paquete: 'Paquete', seguro: 'Seguro', otro: 'Otro' };
+const ETIQUETA_SERVICIO = { hotel: 'Hotel', vuelo: 'Vuelo', traslado: 'Traslado', tour: 'Tour', charter: 'Charter', circuito: 'Circuito', paquete: 'Paquete', seguro: 'Seguro', descuento: 'Descuento', otro: 'Otro' };
 
 function crearDoc(opts = {}) {
   const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, ...opts });
@@ -352,7 +352,8 @@ async function cuponPDF(id, version) {
   const { e, c, servicios, pasajeros, cfg } = await datosExpediente(id);
   const doc = crearDoc();
   const x = doc.page.margins.left, w = ancho(doc);
-  const lista = servicios.length ? servicios : [null];
+  const reales = servicios.filter(s => s.tipo !== 'descuento');
+  const lista = reales.length ? reales : [null];
   lista.forEach((s, i) => {
     if (i > 0) doc.addPage();
     encabezado(doc, 'CUPÓN DE SERVICIO', `${e.folio} · ${i + 1} de ${lista.length}`, cfg);

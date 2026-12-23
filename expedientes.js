@@ -179,6 +179,13 @@ function mount(app, { auth, soloAdmin }) {
   });
   const pctDefecto = async () => { const n = Number((await config()).comision_default); return n >= 0 && n < 100 ? n : 16; };
   const leerServicio = (b, admin, previo, pctDefault = 16) => {
+    // Descuento: línea que resta al total del cliente. No tiene costo (no se le paga a nadie), así que lo absorbe la comisión.
+    if (b.tipo === 'descuento') {
+      const monto = Number(b.precio);
+      if (!(monto > 0)) return { error: 'Captura el monto del descuento' };
+      if (!txt(b.descripcion)) return { error: 'Describe el descuento' };
+      return { v: [null, 'descuento', txt(b.descripcion), null, null, null, r2(-monto), 0, null, null, null, null, 0, null, 0] };
+    }
     // Charter: el precio es por pax y el total sale de precio × número de pax. Los bebés en piernas no ocupan asiento ni suman al total.
     const charter = b.tipo === 'charter';
     let pax = null, precioUnit = null, bebes = 0, precio = Number(b.precio);
