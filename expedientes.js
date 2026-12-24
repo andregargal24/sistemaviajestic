@@ -93,7 +93,7 @@ function mount(app, { auth, soloAdmin }) {
       `SELECT s.*, COALESCE(NULLIF(s.proveedor_nombre, ''), p.nombre) proveedor, op.nombre operador FROM servicios s LEFT JOIN proveedores p ON p.id = s.proveedor_id
        LEFT JOIN proveedores op ON op.id = s.operador_id
        WHERE s.expediente_id = $1 ORDER BY s.fecha_inicio NULLS LAST, s.id`, [e.id]);
-    if (!admin) servicios.forEach(s => { delete s.costo; });
+    if (!admin) { for (let i = servicios.length - 1; i >= 0; i--) if (servicios[i].tipo === 'cargo_tarjeta') servicios.splice(i, 1); servicios.forEach(s => { delete s.costo; delete s.gasto; }); }
     const pasajeros = await db.all('SELECT * FROM pasajeros WHERE expediente_id = $1 ORDER BY es_titular DESC, id', [e.id]);
     const pagos = await db.all(
       `SELECT pg.*, u.nombre registro FROM pagos pg LEFT JOIN usuarios u ON u.id = pg.registrado_por WHERE pg.expediente_id = $1 ORDER BY pg.id`, [e.id]);
@@ -112,7 +112,7 @@ function mount(app, { auth, soloAdmin }) {
        WHERE expediente_id = $1 AND NOT revocado AND expira_en > now() ORDER BY id DESC LIMIT 1`, [e.id]);
     const cupon = e.cupon_id ? await db.get('SELECT id, codigo, tipo, valor FROM cupones WHERE id = $1', [e.cupon_id]) : null;
     const out = { ...e, cliente, servicios, pasajeros, pagos, limites, documentos, comprobantes, aceptaciones, enlace, cupon, resumen: await resumen(e.id) };
-    if (admin) out.ganancia = r2(servicios.reduce((t, s) => t + s.precio - s.costo, 0) - e.descuento);
+    if (admin) out.ganancia = r2(servicios.reduce((t, s) => t + s.precio - s.costo - Number(s.gasto || 0), 0) - e.descuento);
     res.json(out);
   });
 
@@ -179,12 +179,20 @@ function mount(app, { auth, soloAdmin }) {
   });
   const pctDefecto = async () => { const n = Number((await config()).comision_default); return n >= 0 && n < 100 ? n : 16; };
   const leerServicio = (b, admin, previo, pctDefault = 16) => {
+    // Cargo por tarjeta: no cambia el total del cliente, pero se resta de la comisión (ganancia). Solo el administrador lo captura.
+    if (b.tipo === 'cargo_tarjeta') {
+      if (!admin) return { error: 'Solo el administrador puede registrar un cargo por tarjeta' };
+      const monto = Number(b.precio);
+      if (!(monto > 0)) return { error: 'Captura el monto del cargo' };
+      if (!txt(b.descripcion)) return { error: 'Describe el cargo' };
+      return { v: [null, 'cargo_tarjeta', txt(b.descripcion), null, null, null, 0, 0, null, null, null, null, 0, null, 0, r2(monto)] };
+    }
     // Descuento: línea que resta al total del cliente. No tiene costo (no se le paga a nadie), así que lo absorbe la comisión.
     if (b.tipo === 'descuento') {
       const monto = Number(b.precio);
       if (!(monto > 0)) return { error: 'Captura el monto del descuento' };
       if (!txt(b.descripcion)) return { error: 'Describe el descuento' };
-      return { v: [null, 'descuento', txt(b.descripcion), null, null, null, r2(-monto), 0, null, null, null, null, 0, null, 0] };
+      return { v: [null, 'descuento', txt(b.descripcion), null, null, null, r2(-monto), 0, null, null, null, null, 0, null, 0, 0] };
     }
     // Charter: el precio es por pax y el total sale de precio × número de pax. Los bebés en piernas no ocupan asiento ni suman al total.
     const charter = b.tipo === 'charter';
@@ -221,7 +229,7 @@ function mount(app, { auth, soloAdmin }) {
     }
     if (!(costo >= 0)) return { error: 'Costo no válido' };
     return { v: [b.proveedor_id ? Number(b.proveedor_id) : null, TIPOS_PROV.includes(b.tipo) ? b.tipo : 'otro', txt(b.descripcion),
-      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio - desc), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes, nombreProv, r2(desc)] };
+      b.fecha_inicio || null, b.fecha_fin || null, txt(b.confirmacion_proveedor), r2(precio - desc), r2(costo), b.operador_id ? Number(b.operador_id) : null, pct === null ? null : r2(pct), pax, precioUnit === null ? null : r2(precioUnit), bebes, nombreProv, r2(desc), 0] };
   };
 
   app.post('/api/expedientes/:id/servicios', auth, async (req, res) => {
@@ -231,8 +239,8 @@ function mount(app, { auth, soloAdmin }) {
     if (error) return res.status(400).json({ error });
     const id = await db.tx(async () => {
       const r = await db.run(
-        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes, proveedor_nombre, descuento)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [e.id, ...v]);
+        `INSERT INTO servicios (expediente_id, proveedor_id, tipo, descripcion, fecha_inicio, fecha_fin, confirmacion_proveedor, precio, costo, operador_id, comision_pct, pax, precio_unitario, bebes, proveedor_nombre, descuento, gasto)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, [e.id, ...v]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'crear', 'servicio', r.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -244,13 +252,14 @@ function mount(app, { auth, soloAdmin }) {
   app.put('/api/servicios/:sid', auth, async (req, res) => {
     const s = await db.get('SELECT * FROM servicios WHERE id = $1', [req.params.sid]);
     if (!s) return res.status(404).json({ error: 'Servicio no encontrado' });
+    if (s.tipo === 'cargo_tarjeta' && !esAdmin(req)) return res.status(404).json({ error: 'Servicio no encontrado' });
     const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [s.expediente_id]);
     if (e.estado === 'cancelado') return res.status(400).json({ error: 'El expediente está cancelado' });
     const { error, v } = leerServicio(req.body || {}, esAdmin(req), s, await pctDefecto());
     if (error) return res.status(400).json({ error });
     await db.tx(async () => {
       await db.run(
-        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13, proveedor_nombre=$14, descuento=$15 WHERE id=$16`, [...v, s.id]);
+        `UPDATE servicios SET proveedor_id=$1, tipo=$2, descripcion=$3, fecha_inicio=$4, fecha_fin=$5, confirmacion_proveedor=$6, precio=$7, costo=$8, operador_id=$9, comision_pct=$10, pax=$11, precio_unitario=$12, bebes=$13, proveedor_nombre=$14, descuento=$15, gasto=$16 WHERE id=$17`, [...v, s.id]);
       await sincronizarTotal(e.id);
       await recalcularEstado(req.user, e.id);
       await audit(req.user, 'modificar', 'servicio', s.id, `${e.folio}: ${v[2]} $${v[6]}`);
@@ -261,6 +270,7 @@ function mount(app, { auth, soloAdmin }) {
   app.delete('/api/servicios/:sid', auth, async (req, res) => {
     const s = await db.get('SELECT * FROM servicios WHERE id = $1', [req.params.sid]);
     if (!s) return res.status(404).json({ error: 'Servicio no encontrado' });
+    if (s.tipo === 'cargo_tarjeta' && !esAdmin(req)) return res.status(404).json({ error: 'Servicio no encontrado' });
     const e = await db.get('SELECT * FROM expedientes WHERE id = $1', [s.expediente_id]);
     await db.tx(async () => {
       await db.run('DELETE FROM servicios WHERE id = $1', [s.id]);

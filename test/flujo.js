@@ -356,6 +356,29 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   d1 = (await api('GET', `/api/expedientes/${exC}`)).j;
   ok(r.s === 200 && Number(d1.servicios.find(x => x.id === dl.id).precio) === -500, 'el descuento se puede editar');
 
+  console.log('Cargo por tarjeta (solo resta de la comisión)');
+  const b0 = (await api('GET', `/api/expedientes/${exC}`)).j;
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'cargo_tarjeta', descripcion: 'Cargo terminal', precio: 300 }, ag);
+  ok(r.s === 400, 'el agente no puede registrar un cargo por tarjeta');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'cargo_tarjeta', descripcion: 'Cargo terminal', precio: 300 });
+  ok(r.s === 201, 'el administrador registra un cargo por tarjeta');
+  const b1 = (await api('GET', `/api/expedientes/${exC}`)).j;
+  const ct = b1.servicios.find(x => x.descripcion === 'Cargo terminal');
+  ok(b1.resumen.total === b0.resumen.total && b1.resumen.saldo === b0.resumen.saldo, 'el total y el saldo del cliente no cambian');
+  ok(Math.round((b0.ganancia - b1.ganancia) * 100) / 100 === 300, 'la ganancia baja 300 (se absorbe de la comisión)');
+  ok(Number(ct.gasto) === 300 && Number(ct.precio) === 0 && Number(ct.costo) === 0, 'el cargo no cuenta como costo de proveedor');
+  r = await api('GET', `/api/expedientes/${exC}/pagos-proveedor`);
+  ok(r.j.resumen.servicios.find(x => x.id === ct.id).por_pagar === 0, 'no genera nada por pagar a proveedores');
+  const ba = (await api('GET', `/api/expedientes/${exC}`, null, ag)).j;
+  ok(!ba.servicios.some(x => x.tipo === 'cargo_tarjeta') && ba.ganancia === undefined, 'el agente no ve el cargo ni la ganancia');
+  r = await api('PUT', `/api/servicios/${ct.id}`, { tipo: 'hotel', descripcion: 'x', precio: 10 }, ag);
+  ok(r.s === 404, 'el agente no puede modificar el cargo');
+  r = await api('POST', `/api/expedientes/${exC}/servicios`, { tipo: 'cargo_tarjeta', descripcion: 'Sin monto', precio: 0 });
+  ok(r.s === 400, 'un cargo sin monto se rechaza');
+  r = await api('PUT', `/api/servicios/${ct.id}`, { tipo: 'cargo_tarjeta', descripcion: 'Cargo terminal', precio: 450 });
+  const b2 = (await api('GET', `/api/expedientes/${exC}`)).j;
+  ok(r.s === 200 && Math.round((b0.ganancia - b2.ganancia) * 100) / 100 === 450, 'el cargo se puede corregir');
+
   console.log(`\n${n - fallos}/${n} pruebas correctas`);
   process.exit(fallos ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

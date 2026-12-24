@@ -76,7 +76,7 @@ function mount(app, { auth, soloAdmin }) {
     };
     if (admin) {
       out.ganancia_mes = await db.all(
-        `SELECT e.moneda, COALESCE(SUM(s.precio - s.costo),0) - COALESCE((SELECT SUM(x.descuento) FROM expedientes x WHERE x.id = ANY(ARRAY_AGG(DISTINCT e.id))),0) t
+        `SELECT e.moneda, COALESCE(SUM(s.precio - s.costo - s.gasto),0) - COALESCE((SELECT SUM(x.descuento) FROM expedientes x WHERE x.id = ANY(ARRAY_AGG(DISTINCT e.id))),0) t
          FROM expedientes e JOIN servicios s ON s.expediente_id = e.id
          WHERE e.estado IN ('confirmado','parcial','liquidado') AND to_char(e.fecha_salida,'YYYY-MM') = $1 GROUP BY e.moneda`, [mes]);
       out.actividad = await db.all('SELECT * FROM auditoria ORDER BY id DESC LIMIT 10');
