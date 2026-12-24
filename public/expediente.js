@@ -262,6 +262,7 @@
       const rs = cargarProv.resumen || { servicios: [] };
       const provDe = (sid) => { const sv = e.servicios.find(x => String(x.id) === String(sid)); return sv ? { id: sv.operador_id || sv.proveedor_id || '', nombre: sv.operador_id || sv.proveedor_id ? '' : (sv.proveedor || '') } : { id: '', nombre: '' }; };
       const porPagar = (sid) => { const s = rs.servicios.find(x => String(x.id) === String(sid)); return s ? s.por_pagar : null; };
+      let confirmado = false, botonOk = { textContent: '' };
       const m = formulario({ titulo: 'Pago a operador / proveedor', ok: 'Registrar pago', valores: { fecha: hoyISO(), metodo: 'transferencia', ...pre },
         extra: `<p class="small muted" style="margin:0">Por pagar de todo el expediente: <b>${dinero(rs.por_pagar || 0, e.moneda)}</b> (costo = precio − comisión).</p>`,
         campos: [{ n: 'servicio_id', l: 'Servicio', t: 'select', opts: [['', '— Todo el expediente —'], ...e.servicios.map(s => [s.id, s.descripcion])] },
@@ -277,11 +278,17 @@
           if (pend !== null && monto > pend + 0.005) {
             const quien = d.proveedor_id ? (provs.find(p => String(p.id) === String(d.proveedor_id)) || {}).nombre : d.beneficiario;
             const exc = Math.round((monto - Math.max(0, pend)) * 100) / 100;
-            if (!(await confirmar(`El pago excede por ${dinero(exc, e.moneda)} lo que falta pagar (${dinero(Math.max(0, pend), e.moneda)}). ¿Registrar ese excedente como saldo a favor con ${quien || 'el proveedor'}? Después podrás aplicarlo a otra reserva del mismo proveedor.`, 'Sí, dejar saldo a favor'))) throw new Error('Pago no registrado: corrige el monto o confirma el saldo a favor');
+            // La confirmación se hace en este mismo formulario (sin abrir otra ventana) para no perder lo capturado ni los errores
+            if (!confirmado) {
+              confirmado = true; botonOk.textContent = 'Confirmar: dejar saldo a favor';
+              throw new Error(`El pago excede por ${dinero(exc, e.moneda)} lo que falta pagar (${dinero(Math.max(0, pend), e.moneda)}). Pulsa "Confirmar" para registrar ese excedente como saldo a favor con ${quien || 'el proveedor'} (lo podrás aplicar a otra reserva del mismo proveedor), o corrige el monto.`);
+            }
             confirmar_excedente = true;
           }
           await api('POST', `/api/expedientes/${id}/pagos-proveedor`, { ...d, confirmar_excedente, comprobante, limite_id: pre.limite_id, marcar_limite: !!pre.limite_id }); toast('Pago a proveedor registrado'); recargar(); } });
       const F = m.querySelector('form').elements; let auto = !pre.monto;
+      botonOk = m.querySelector('form button.primary');
+      ['monto', 'servicio_id', 'proveedor_id'].forEach(n => F[n].addEventListener('input', () => { if (confirmado) { confirmado = false; botonOk.textContent = 'Registrar pago'; } }));
       F.monto.addEventListener('input', () => { auto = false; });
       F.servicio_id.addEventListener('change', () => { const p = provDe(F.servicio_id.value); if (p.id || p.nombre) { F.proveedor_id.value = p.id; F.beneficiario.value = p.nombre; } const v = porPagar(F.servicio_id.value); if (auto && v !== null) F.monto.value = v.toFixed(2); });
     };

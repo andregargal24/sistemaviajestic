@@ -112,7 +112,7 @@ const Panel = (() => {
       for (const c of campos) { const el = f.elements[c.n]; d[c.n] = c.t === 'checkbox' ? el.checked : el.value; }
       if (alEnviar) alEnviar(d, f);
       const b = f.querySelector('button.primary'); b.disabled = true;
-      try { await onSubmit(d); cerrarModal(); } catch (e) { $('#mError', m).textContent = e.message; b.disabled = false; }
+      try { await onSubmit(d); cerrarModal(); } catch (e) { const er = $('#mError', m); if (er && document.contains(er)) er.textContent = e.message; else toast(e.message, true); b.disabled = false; }
     };
     return m;
   }
