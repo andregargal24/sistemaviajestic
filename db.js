@@ -197,6 +197,12 @@ CREATE TABLE IF NOT EXISTS pagos_proveedor (
 );
 ALTER TABLE pagos_proveedor ADD COLUMN IF NOT EXISTS beneficiario TEXT;
 ALTER TABLE pagos_proveedor ALTER COLUMN proveedor_id DROP NOT NULL;
+-- Saldo a favor: lo que se pagó de más a un proveedor queda como excedente y se puede aplicar a otra reserva del mismo proveedor.
+ALTER TABLE pagos_proveedor ADD COLUMN IF NOT EXISTS excedente NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE pagos_proveedor ADD COLUMN IF NOT EXISTS saldo_origen_id INTEGER REFERENCES pagos_proveedor(id);
+ALTER TABLE pagos_proveedor DROP CONSTRAINT IF EXISTS pagos_proveedor_metodo_check;
+ALTER TABLE pagos_proveedor ADD CONSTRAINT pagos_proveedor_metodo_check CHECK (metodo IN ('transferencia','efectivo','tarjeta','deposito','cheque','saldo_favor'));
+CREATE INDEX IF NOT EXISTS idx_pagprov_origen ON pagos_proveedor(saldo_origen_id);
 CREATE INDEX IF NOT EXISTS idx_pagprov_exp ON pagos_proveedor(expediente_id);
 
 -- Time limits: fechas límite de pago a proveedores y de cobro al cliente.

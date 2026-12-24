@@ -232,14 +232,30 @@
         <p class="small" style="margin-top:0">Costo del viaje <b>${m$(rs.costo)}</b> · Pagado <b class="pos">${m$(rs.pagado)}</b> · Por pagar <b class="${rs.por_pagar > 0.005 ? 'neg' : 'pos'}">${m$(rs.por_pagar)}</b></p>
         ${d.pagos.length ? `<div class="tbl-wrap"><table><tr><th>Fecha</th><th>Pagado a</th><th>Método</th><th class="right">Monto</th><th></th></tr>${d.pagos.map(p => `<tr style="${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
           <td>${fecha(p.fecha)}</td><td>${esc(p.proveedor)}<div class="small muted">${esc(p.servicio || 'Todo el expediente')}${p.nota ? ' · ' + esc(p.nota) : ''}</div></td>
-          <td>${esc(p.metodo)}<div class="small muted">${esc(p.referencia || '')}</div></td><td class="right">${m$(p.monto)}${p.anulado ? ' ' + badge('cancelado', 'Anulado') : ''}</td>
-          <td class="acciones">${p.archivo_id ? `<button class="btn sm" data-vpp="${p.id}">Ver comprobante</button>` : (!p.anulado ? `<button class="btn sm" data-app="${p.id}">Adjuntar comprobante</button>` : '')}${!p.anulado ? `<button class="btn sm danger" data-anp="${p.id}">Anular</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Aún no se registra ningún pago a operadores o proveedores.</p>'}`;
+          <td>${esc(p.metodo === 'saldo_favor' ? 'saldo a favor' : p.metodo)}<div class="small muted">${esc(p.referencia || '')}</div></td><td class="right">${m$(p.monto)}${p.excedente > 0 ? `<div class="small" style="color:#b45309">${m$(p.excedente)} quedó como saldo a favor</div>` : ''}${p.anulado ? ' ' + badge('cancelado', 'Anulado') : ''}</td>
+          <td class="acciones">${p.archivo_id ? `<button class="btn sm" data-vpp="${p.id}">Ver comprobante</button>` : (!p.anulado && p.metodo !== 'saldo_favor' ? `<button class="btn sm" data-app="${p.id}">Adjuntar comprobante</button>` : '')}${!p.anulado ? `<button class="btn sm danger" data-anp="${p.id}">Anular</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Aún no se registra ningún pago a operadores o proveedores.</p>'}`;
+      const disp = await api('GET', `/api/expedientes/${id}/saldos-disponibles`).catch(() => []);
+      if (disp.length) {
+        const ban = document.createElement('div'); ban.className = 'aviso'; ban.style.cssText = 'background:#ecf6ee;border:1px solid #b8dcc0;border-radius:8px;padding:10px 12px;margin:0 0 10px';
+        ban.innerHTML = disp.map(x => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="small">Saldo a favor con <b>${esc(x.proveedor)}</b>: <b>${m$(x.restante)}</b> <span class="muted">(de ${esc(x.folio)})</span></span><button class="btn sm primary" data-sf="${x.id}">Aplicar a esta reserva</button></div>`).join('');
+        box.insertBefore(ban, box.children[2]);
+        ban.querySelectorAll('[data-sf]').forEach(bt => bt.onclick = () => aplicarSaldo(disp.find(x => String(x.id) === bt.dataset.sf)));
+      }
       box.querySelector('#app').onclick = () => formPagoProv({});
       box.querySelectorAll('[data-vpp]').forEach(b => b.onclick = () => verArchivo(`/api/pagos-proveedor/${b.dataset.vpp}/comprobante`));
       box.querySelectorAll('[data-app]').forEach(b => b.onclick = () => formAdjuntar(`/api/pagos-proveedor/${b.dataset.app}/comprobante`));
       box.querySelectorAll('[data-anp]').forEach(b => b.onclick = () => formulario({ titulo: 'Anular pago a proveedor', ok: 'Anular', campos: [{ n: 'motivo', l: 'Motivo', t: 'textarea', req: 1 }],
         onSubmit: async (x) => { await api('POST', `/api/pagos-proveedor/${b.dataset.anp}/anular`, x); toast('Pago anulado'); recargar(); } }));
       cargarProv.resumen = rs;
+    };
+    const aplicarSaldo = (x) => {
+      const tope = Math.max(0, Math.min(x.restante, x.pendiente));
+      const m = formulario({ titulo: 'Aplicar saldo a favor', ok: 'Aplicar saldo', valores: { monto: tope ? tope.toFixed(2) : '', servicio_id: x.servicios.length === 1 ? x.servicios[0].id : '' },
+        extra: `<p class="small" style="margin:0">Saldo a favor con <b>${esc(x.proveedor)}</b> (pago de ${esc(x.folio)}): <b>${dinero(x.restante, e.moneda)}</b>. Por pagar a ese proveedor en esta reserva: <b>${dinero(x.pendiente, e.moneda)}</b>.</p>`,
+        campos: [{ n: 'servicio_id', l: 'Servicio', t: 'select', opts: [['', '— Todos los servicios de este proveedor —'], ...x.servicios.map(s => [s.id, `${s.descripcion} (por pagar ${dinero(s.por_pagar, e.moneda)})`])] },
+          { n: 'monto', l: 'Monto a aplicar', t: 'number', step: '0.01', req: 1 }, { n: 'nota', l: 'Nota (opcional)' }],
+        onSubmit: async (d) => { await api('POST', `/api/saldos-proveedor/${x.id}/aplicar`, { ...d, folio: e.folio }); toast('Saldo a favor aplicado'); recargar(); } });
+      return m;
     };
     const formPagoProv = async (pre) => {
       const provs = (await api('GET', '/api/proveedores')).filter(p => p.activo), nombres = await api('GET', '/api/servicios/nombres').catch(() => []);
@@ -256,7 +272,15 @@
         extraFin: `<datalist id="dlNombresPago">${nombres.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` + campoArchivo('Comprobante: foto o PDF de la transferencia, del efectivo o del recibo (opcional)'),
         onSubmit: async (d) => { const comprobante = await leerAdjuntoForm(m.querySelector('form'));
           if (d.proveedor_id) d.beneficiario = '';
-          await api('POST', `/api/expedientes/${id}/pagos-proveedor`, { ...d, comprobante, limite_id: pre.limite_id, marcar_limite: !!pre.limite_id }); toast('Pago a proveedor registrado'); recargar(); } });
+          const pend = d.servicio_id ? porPagar(d.servicio_id) : rs.por_pagar, monto = Number(d.monto);
+          let confirmar_excedente = false;
+          if (pend !== null && monto > pend + 0.005) {
+            const quien = d.proveedor_id ? (provs.find(p => String(p.id) === String(d.proveedor_id)) || {}).nombre : d.beneficiario;
+            const exc = Math.round((monto - Math.max(0, pend)) * 100) / 100;
+            if (!(await confirmar(`El pago excede por ${dinero(exc, e.moneda)} lo que falta pagar (${dinero(Math.max(0, pend), e.moneda)}). ¿Registrar ese excedente como saldo a favor con ${quien || 'el proveedor'}? Después podrás aplicarlo a otra reserva del mismo proveedor.`, 'Sí, dejar saldo a favor'))) throw new Error('Pago no registrado: corrige el monto o confirma el saldo a favor');
+            confirmar_excedente = true;
+          }
+          await api('POST', `/api/expedientes/${id}/pagos-proveedor`, { ...d, confirmar_excedente, comprobante, limite_id: pre.limite_id, marcar_limite: !!pre.limite_id }); toast('Pago a proveedor registrado'); recargar(); } });
       const F = m.querySelector('form').elements; let auto = !pre.monto;
       F.monto.addEventListener('input', () => { auto = false; });
       F.servicio_id.addEventListener('change', () => { const p = provDe(F.servicio_id.value); if (p.id || p.nombre) { F.proveedor_id.value = p.id; F.beneficiario.value = p.nombre; } const v = porPagar(F.servicio_id.value); if (auto && v !== null) F.monto.value = v.toFixed(2); });

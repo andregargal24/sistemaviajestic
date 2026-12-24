@@ -82,7 +82,7 @@
     const cargar = async () => {
       const p = new URLSearchParams({ q: $('#q', el).value, desde: $('#desde', el).value, hasta: $('#hasta', el).value, metodo: $('#met', el).value });
       const filas = await api('GET', '/api/pagos?' + p);
-      const tot = {}; filas.filter(x => !x.anulado).forEach(x => { tot[x.moneda] = (tot[x.moneda] || 0) + x.monto; });
+      const tot = {}; filas.filter(x => !x.anulado && x.metodo !== 'saldo_favor').forEach(x => { tot[x.moneda] = (tot[x.moneda] || 0) + x.monto; });
       $('#lista', el).innerHTML = filas.length ? `<p><b>Total del periodo:</b> ${Object.entries(tot).map(([m, t]) => dinero(t, m)).join(' · ') || dinero(0)}</p><div class="tbl-wrap"><table><tr><th>Fecha</th><th>Recibo</th><th>Expediente</th><th>Método</th><th class="right">Monto</th><th>Registró</th><th></th></tr>${filas.map(x => `<tr style="${x.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
         <td>${fecha(x.fecha)}</td><td>${esc(x.recibo)}</td><td><a href="#/expedientes/${x.expediente_id}">${esc(x.folio)}</a><div class="small muted">${esc(x.cliente)}</div></td><td>${esc(x.metodo)}<div class="small muted">${esc(x.referencia || '')}</div></td>
         <td class="right">${dinero(x.monto, x.moneda)}</td><td class="small">${esc(x.registro || 'Sistema')}</td><td class="right"><button class="btn sm" data-r="${x.id}">Recibo</button>${x.tiene_comprobante ? ` <button class="btn sm" data-c="${x.id}">Comprobante</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos en este periodo.</p>';
@@ -105,11 +105,41 @@
       const tot = {}; filas.filter(x => !x.anulado).forEach(x => { tot[x.moneda] = (tot[x.moneda] || 0) + x.monto; });
       $('#lista', el).innerHTML = filas.length ? `<p><b>Total pagado en el periodo:</b> ${Object.entries(tot).map(([m, t]) => dinero(t, m)).join(' · ') || dinero(0)}</p><div class="tbl-wrap"><table><tr><th>Fecha</th><th>Pagado a</th><th>Expediente</th><th>Método</th><th class="right">Monto</th><th></th></tr>${filas.map(x => `<tr style="${x.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
         <td>${fecha(x.fecha)}</td><td>${esc(x.proveedor)}<div class="small muted">${esc(x.servicio || 'Todo el expediente')}</div></td><td><a href="#/expedientes/${x.expediente_id}">${esc(x.folio)}</a><div class="small muted">${esc(x.cliente)}</div></td>
-        <td>${esc(x.metodo)}<div class="small muted">${esc(x.referencia || '')}</div></td><td class="right">${dinero(x.monto, x.moneda)}</td>
-        <td class="right">${x.tiene_comprobante ? `<button class="btn sm" data-c="${x.id}">Comprobante</button>` : '<span class="small muted">Sin comprobante</span>'}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos a proveedor en este periodo.</p>';
+        <td>${esc(x.metodo === 'saldo_favor' ? 'saldo a favor' : x.metodo)}<div class="small muted">${esc(x.referencia || '')}</div></td><td class="right">${dinero(x.monto, x.moneda)}${x.excedente > 0 ? `<div class="small" style="color:#b45309">${dinero(x.excedente, x.moneda)} a saldo a favor</div>` : ''}</td>
+        <td class="right">${x.metodo === 'saldo_favor' ? '<span class="small muted">No es salida de dinero</span>' : x.tiene_comprobante ? `<button class="btn sm" data-c="${x.id}">Comprobante</button>` : '<span class="small muted">Sin comprobante</span>'}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Sin pagos a proveedor en este periodo.</p>';
       el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => verArchivo(`/api/pagos-proveedor/${b.dataset.c}/comprobante`));
     };
     let tm; el.querySelectorAll('input').forEach(i => { i.oninput = i.onchange = () => { clearTimeout(tm); tm = setTimeout(() => cargar().catch(falla), 250); }; });
+    await cargar();
+  });
+  // ---------------- Saldos a favor con proveedores (solo administrador) ----------------
+  vista('saldosprov', async (el) => {
+    el.innerHTML = `<div class="page-h"><h1>Saldos a favor</h1></div>
+      <p class="muted small" style="margin-top:0">Cuando un pago a proveedor excede lo que faltaba pagar, el excedente queda aquí. Se puede aplicar a otra reserva, siempre del mismo proveedor y en la misma moneda.</p>
+      <div class="filtros"><label class="small"><input type="checkbox" id="solo" checked> Solo con saldo disponible</label><input id="q" placeholder="Proveedor, folio o cliente" style="min-width:240px"></div><div class="card" id="lista"></div>`;
+    let datos = [];
+    const pintar = () => {
+      const q = $('#q', el).value.trim().toLowerCase(), solo = $('#solo', el).checked;
+      const filas = datos.filter(x => (!solo || x.restante > 0.005) && (!q || [x.proveedor, x.folio, x.cliente].some(t => String(t || '').toLowerCase().includes(q))));
+      const tot = {}; filas.forEach(x => { const k = x.proveedor + '|' + x.moneda; tot[k] = (tot[k] || 0) + x.restante; });
+      $('#lista', el).innerHTML = filas.length ? `<p><b>Disponible:</b> ${Object.entries(tot).filter(([, t]) => t > 0.005).map(([k, t]) => `${esc(k.split('|')[0])} ${dinero(t, k.split('|')[1])}`).join(' · ') || dinero(0)}</p>
+        <div class="tbl-wrap"><table><tr><th>Proveedor</th><th>Origen</th><th class="right">Saldo</th><th>Aplicaciones</th><th></th></tr>${filas.map((x, i) => `<tr>
+          <td><b>${esc(x.proveedor)}</b></td>
+          <td><a href="#/expedientes/${x.expediente_id}">${esc(x.folio)}</a><div class="small muted">${esc(x.cliente)} · ${fecha(x.fecha)}</div></td>
+          <td class="right">${dinero(x.restante, x.moneda)}<div class="small muted">de ${dinero(x.excedente, x.moneda)}</div></td>
+          <td class="small">${x.aplicaciones.length ? x.aplicaciones.map(a => `<div style="${a.anulado ? 'opacity:.5;text-decoration:line-through' : ''}">${dinero(a.monto, x.moneda)} → <a href="#/expedientes/${a.expediente_id}">${esc(a.folio)}</a> <span class="muted">${fecha(a.fecha)}</span>${a.anulado ? '' : ` <a href="#" data-an="${a.id}">anular</a>`}</div>`).join('') : '<span class="muted">Sin aplicar</span>'}</td>
+          <td class="acciones">${x.restante > 0.005 ? `<button class="btn sm primary" data-ap="${i}">Aplicar a otra reserva</button>` : badge('ok', 'Aplicado')}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay saldos a favor con proveedores.</p>';
+      el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const x = filas[b.dataset.ap];
+        formulario({ titulo: 'Aplicar saldo a favor', ok: 'Aplicar saldo', valores: { monto: x.restante.toFixed(2) },
+          extra: `<p class="small" style="margin:0">Saldo a favor con <b>${esc(x.proveedor)}</b> (pago de ${esc(x.folio)}): <b>${dinero(x.restante, x.moneda)}</b>. Solo se acepta una reserva que tenga servicios de ese proveedor y por pagar.</p>`,
+          campos: [{ n: 'folio', l: 'Folio de la reserva donde se aplica', req: 1, ph: 'Ej. VJ-2026-0007' }, { n: 'monto', l: 'Monto a aplicar', t: 'number', step: '0.01', req: 1 }, { n: 'nota', l: 'Nota (opcional)' }],
+          onSubmit: async (d) => { await api('POST', `/api/saldos-proveedor/${x.id}/aplicar`, d); toast('Saldo a favor aplicado'); await cargar(); } }); });
+      el.querySelectorAll('[data-an]').forEach(a => a.onclick = (ev) => { ev.preventDefault();
+        formulario({ titulo: 'Anular aplicación del saldo', ok: 'Anular', campos: [{ n: 'motivo', l: 'Motivo', t: 'textarea', req: 1 }],
+          onSubmit: async (d) => { await api('POST', `/api/pagos-proveedor/${a.dataset.an}/anular`, d); toast('Aplicación anulada; el saldo vuelve a estar disponible'); await cargar(); } }); });
+    };
+    const cargar = async () => { datos = await api('GET', '/api/saldos-proveedor'); pintar(); };
+    el.querySelectorAll('input').forEach(i => { i.oninput = i.onchange = pintar; });
     await cargar();
   });
 })();

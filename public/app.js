@@ -139,7 +139,7 @@ const Panel = (() => {
   // ---------- Rutas ----------
   const NAV = [
     ['dashboard', 'Inicio'], ['expedientes', 'Expedientes'], ['clientes', 'Clientes'], ['recordatorios', 'Recordatorios', 'rec'],
-    ['limites', 'Time limits'], ['pagos', 'Pagos'], ['pagosprov', 'Pagos a proveedor', 'admin'], ['proveedores', 'Proveedores'],
+    ['limites', 'Time limits'], ['pagos', 'Pagos'], ['pagosprov', 'Pagos a proveedor', 'admin'], ['saldosprov', 'Saldos a favor', 'admin'], ['proveedores', 'Proveedores'],
     ['---', 'Administración', 'admin'], ['cupones', 'Cupones', 'admin'], ['usuarios', 'Usuarios', 'admin'], ['auditoria', 'Bitácora', 'admin'], ['config', 'Configuración', 'admin'],
   ];
   function pintarNav(ruta) {
